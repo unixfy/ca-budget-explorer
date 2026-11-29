@@ -15,6 +15,7 @@
 	import SourceChip from '#lib/components/SourceChip.svelte';
 	import SourceList from '#lib/components/SourceList.svelte';
 	import Waterfall, { type WaterfallStep } from '#lib/components/recon/Waterfall.svelte';
+	import PipelineMap from '#lib/components/recon/PipelineMap.svelte';
 	import StackedColumns, {
 		type StackSeries,
 		type StackColumn
@@ -1092,6 +1093,18 @@
 			</div>
 		</div>
 	</section>
+
+	<PipelineMap
+		apiBase={(r.sources.find((x) => x.url.endsWith('/statistics'))?.url ?? '').replace(
+			/\/[^/]+$/,
+			''
+		)}
+		pdfRoot={(r.sources.find((x) => x.url.endsWith('BS_SCH8.pdf'))?.url ?? '').replace(
+			/BudgetSummary\/BS_SCH8\.pdf$/,
+			''
+		)}
+		checkCount={r.checks.length}
+	/>
 
 	{#if notes.length}
 		<details class="mt-6 border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0 text-sm">
