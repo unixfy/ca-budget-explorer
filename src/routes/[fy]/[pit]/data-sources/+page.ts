@@ -1,9 +1,11 @@
-import { getSourcesCatalog } from '#lib/data/load.ts';
+import { redirect } from '@sveltejs/kit';
+import { routes } from '#lib/paths.ts';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ parent, fetch }) => {
-	const { ds } = await parent();
-	// null (not an error) when this dataset has no sources-catalog.json: the page shows an empty state
-	const catalog = await getSourcesCatalog(ds.dir, fetch).catch(() => null);
-	return { catalog };
+// Old address of the sources page, kept so shared links still work.
+export const load: PageLoad = ({ params, url }) => {
+	redirect(
+		308,
+		routes.sources(params.fy, params.pit, url.searchParams.get('product') ?? undefined)
+	);
 };

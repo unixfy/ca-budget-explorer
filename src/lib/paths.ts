@@ -19,10 +19,10 @@ export const routes = {
 		),
 	flows: (fy: string, pit: string) => href(`/${fy}/${pit}/flows`),
 	reconciliation: (fy: string, pit: string) => href(`/${fy}/${pit}/reconciliation`),
-	sources: (fy: string, pit: string) => href(`/${fy}/${pit}/sources`),
 	/** Tree of every data source behind (and around) the budget. */
-	dataSources: (fy: string, pit: string, product?: string) =>
-		href(`/${fy}/${pit}/data-sources${product ? `?product=${encodeURIComponent(product)}` : ''}`),
+	sources: (fy: string, pit: string, product?: string) =>
+		href(`/${fy}/${pit}/sources${product ? `?product=${encodeURIComponent(product)}` : ''}`),
+	sourceNotes: (fy: string, pit: string) => href(`/${fy}/${pit}/sources/notes`),
 	search: (fy: string, pit: string, q = '') =>
 		href(`/${fy}/${pit}/search${q ? `?q=${encodeURIComponent(q)}` : ''}`)
 };

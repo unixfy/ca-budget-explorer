@@ -47,7 +47,7 @@
 		</div>
 		<div class="space-y-2 md:text-right">
 			<p>
-				<a class="text-primary" href={routes.dataSources(ds.fy, ds.pit)}
+				<a class="text-primary" href={routes.sources(ds.fy, ds.pit)}
 					>Where the numbers come from</a
 				>
 			</p>

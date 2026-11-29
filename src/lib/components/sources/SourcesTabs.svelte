@@ -13,8 +13,8 @@
 	}
 	let { fy, pit, current, class: klass = '' }: Props = $props();
 	const tabs = $derived([
-		{ id: 'map', label: 'Where the numbers come from', href: routes.dataSources(fy, pit) },
-		{ id: 'notes', label: 'Notes & known gaps', href: routes.sources(fy, pit) }
+		{ id: 'map', label: 'Where the numbers come from', href: routes.sources(fy, pit) },
+		{ id: 'notes', label: 'Notes & known gaps', href: routes.sourceNotes(fy, pit) }
 	]);
 </script>
 

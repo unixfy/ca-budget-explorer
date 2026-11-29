@@ -48,7 +48,7 @@
 		<span aria-hidden="true">·</span>
 		<a
 			class="text-primary underline-offset-2 hover:underline"
-			href={routes.dataSources(fy, pit, product)}>How we built this</a
+			href={routes.sources(fy, pit, product)}>How we built this</a
 		>
 	</span>
 {/if}

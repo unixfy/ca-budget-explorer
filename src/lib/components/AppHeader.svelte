@@ -46,8 +46,8 @@
 		{
 			// one entry for both provenance pages (they share tabs)
 			label: 'Sources',
-			href: routes.dataSources(ds.fy, ds.pit),
-			match: (p: string) => p.startsWith(base + '/data-sources') || p.startsWith(base + '/sources')
+			href: routes.sources(ds.fy, ds.pit),
+			match: (p: string) => p.startsWith(base + '/sources')
 		}
 	]);
 	const path = $derived(page.url.pathname);
