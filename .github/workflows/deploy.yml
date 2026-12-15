@@ -34,4 +34,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check
-      - run: npm run deploy
+      - name: deploy
+        shell: bash # pipefail: a failed deploy must fail the step despite tee
+        run: npm run deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+      # tests can't reach the Worker's /data route (D1 lookup + R2 read): check the live site uses it
+      - name: smoke test
+        run: |
+          url=$(grep -oE 'https://[^ ]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1)
+          [ -n "$url" ] || { echo "::error::no workers.dev URL in the deploy output"; exit 1; }
+          for p in /data/manifest.json /; do
+            curl -fsSL --retry 5 --retry-all-errors -o /dev/null "$url$p" || { echo "::error::$url$p failed"; exit 1; }
+          done
