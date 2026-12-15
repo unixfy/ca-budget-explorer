@@ -9,6 +9,8 @@
  *   scheduled [--all]                      probe, build each, prune on Sundays, housekeeping, alerts
  *   prune    [--dry-run]                   delete old versions from R2 (see prunePlan)
  *   pull     [--staged Y/P]                download live datasets (or one staged) into static/data/
+ *   replay   [--fiscal-year Y --point-in-time P]   rebuild live datasets offline from their raw
+ *                                          snapshots; fail unless the output hash is unchanged
  *
  * R2 layout: data/{fy}/{pit}/{outputHash}/{relpath} (+ _files.json listing the relpaths) and
  * raw/{fy}/{pit}/{inputsHash}.tar.gz. D1 tables: migrations/0001_init.sql. The datasets row is
@@ -26,6 +28,7 @@ import {
 	toEbudgetCode,
 	type PointInTime
 } from './lib/ebudget.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
 import { sql, store, type Store } from './lib/store.ts';
 import { toManifest } from '../../src/lib/data/manifest.ts';
 
@@ -196,6 +199,13 @@ export function prepFiscalYear(now: Date, have: Set<string>): string | null {
 	return season && !have.has(`${next}/governors-budget`) ? next : null;
 }
 
+/** Relpaths whose content differs between two trees (or that only one has), sorted. */
+export function differingFiles(a: Map<string, { sha: string }>, b: Map<string, { sha: string }>) {
+	return [...new Set([...a.keys(), ...b.keys()])]
+		.sort()
+		.filter((f) => a.get(f)?.sha !== b.get(f)?.sha);
+}
+
 // ───────────────────────────── files & hashes ─────────────────────────────
 
 const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
@@ -214,6 +224,8 @@ function tree(dir: string, filter: (rel: string) => boolean = () => true) {
 	return { files, hash };
 }
 
+const tmpFile = (name: string) => (fs.mkdirSync(WORK, { recursive: true }), path.join(WORK, name));
+
 /** Everything that decides the output besides the raw downloads. */
 function codeHash() {
 	const ts = (rel: string) => rel.endsWith('.ts');
@@ -224,28 +236,41 @@ function codeHash() {
 	);
 }
 
+/** Run every step; without `refresh` they may only read the raw cache (ETL_OFFLINE). */
 function runSteps(fy: string, pit: string, out: string, refresh: boolean) {
+	const driftFile = path.resolve(tmpFile('format-drift.txt'));
 	for (const [step, raw, fetches] of STEPS) {
 		console.log(`\n── ${step} ${fy}/${pit}${refresh ? ' (refresh)' : ''} → ${out}`);
-		execFileSync(
-			process.execPath,
-			[
-				`scripts/etl/${step}.ts`,
-				'--fiscal-year',
-				fy,
-				'--point-in-time',
-				pit,
-				'--out',
-				out,
-				...(raw ? ['--raw', RAW] : []),
-				...(refresh && fetches ? ['--refresh'] : [])
-			],
-			{ stdio: 'inherit' }
-		);
+		fs.rmSync(driftFile, { force: true });
+		try {
+			execFileSync(
+				process.execPath,
+				[
+					`scripts/etl/${step}.ts`,
+					'--fiscal-year',
+					fy,
+					'--point-in-time',
+					pit,
+					'--out',
+					out,
+					...(raw ? ['--raw', RAW] : []),
+					...(refresh && fetches ? ['--refresh'] : [])
+				],
+				{
+					stdio: 'inherit',
+					env: {
+						...process.env,
+						FORMAT_DRIFT_FILE: driftFile,
+						...(refresh ? {} : { ETL_OFFLINE: '1' })
+					}
+				}
+			);
+		} catch (e) {
+			if (!fs.existsSync(driftFile)) throw e;
+			throw new FormatDriftError(`format drift in ${step}: ${fs.readFileSync(driftFile, 'utf8')}`);
+		}
 	}
 }
-
-const tmpFile = (name: string) => (fs.mkdirSync(WORK, { recursive: true }), path.join(WORK, name));
 
 // ───────────────────────────── run bookkeeping ─────────────────────────────
 
@@ -313,9 +338,7 @@ async function build(
 		const a = tree(path.join(out1, fy, pit)),
 			b = tree(path.join(out2, fy, pit));
 		if (a.hash !== b.hash) {
-			const first = [...new Set([...a.files.keys(), ...b.files.keys()])]
-				.sort()
-				.find((f) => a.files.get(f)?.sha !== b.files.get(f)?.sha);
+			const [first] = differingFiles(a.files, b.files);
 			throw new Error(
 				`output is not deterministic: ${first} differs between two runs on the same inputs`
 			);
@@ -380,8 +403,11 @@ async function build(
 			sql`SELECT point_in_time FROM datasets WHERE fiscal_year = ${fy} AND status = 'live'`
 		);
 		const differs = recon.checks.length - pass;
+		// without its year file a year builds but lacks the hand-entered inputs: a person adds them
+		const noYearFile = !fs.existsSync(`scripts/etl/years/${fy}.ts`);
+		if (noYearFile) console.log(`${fy}/${pit}: no scripts/etl/years/${fy}.ts — staging for review`);
 		const status = publishStatus({
-			stage: opts.stage,
+			stage: opts.stage || noYearFile,
 			fiscalYearLive: live.length > 0,
 			datasetLive: live.some((r) => r.point_in_time === pit),
 			differs
@@ -406,6 +432,9 @@ async function build(
 						? ` (${differs} reconciliation checks differ: the publication may still be uploading)`
 						: '') +
 					`.\n\n` +
+					(noYearFile
+						? `**No \`scripts/etl/years/${fy}.ts\`:** the build has no chart transcriptions or year notes. Copy \`scripts/etl/years/2026-27.ts\` to \`years/${fy}.ts\`, update the transcriptions, merge, and rebuild with \`-f force=true\`.\n\n`
+						: '') +
 					`Review it locally:\n\n    npm run data:pull -- --staged ${fy}/${pit}\n    npm run dev\n\n` +
 					`Then publish it:\n\n    gh workflow run data.yml -f command=promote -f fiscal_year=${fy} -f point_in_time=${pit}\n\n${LOG_URL ?? ''}`
 			);
@@ -521,6 +550,71 @@ async function prune(s: Store, dryRun: boolean) {
 	console.log('prune done');
 }
 
+/** Download the files of dataset version `d` into `dir` (emptied first); returns their relpaths. */
+async function download(s: Store, d: DatasetRow, dir: string) {
+	const base = `data/${d.fiscal_year}/${d.point_in_time}/${d.version_hash}`;
+	const list = tmpFile('_files.json');
+	if (!(await s.r2Get(`${base}/_files.json`, list))) throw new Error(`${base}/_files.json missing`);
+	const files = JSON.parse(fs.readFileSync(list, 'utf8')) as string[];
+	fs.rmSync(dir, { recursive: true, force: true });
+	for (const rel of files) fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+	await mapLimit(files, s.parallel, async (rel) => {
+		if (!(await s.r2Get(`${base}/${rel}`, path.join(dir, rel))))
+			throw new Error(`${base}/${rel} missing`);
+	});
+	return files;
+}
+
+/**
+ * Regression test for ETL code changes: rebuild each live dataset (or the one given) offline from
+ * its archived raw snapshot with this checkout's code. The output must hash to the live version.
+ */
+async function replay(s: Store, only?: [string, string]) {
+	const live = (await s.d1<DatasetRow>(`SELECT * FROM datasets WHERE status = 'live'`))
+		.filter((d) => !only || (d.fiscal_year === only[0] && d.point_in_time === only[1]))
+		.sort((a, b) =>
+			`${a.fiscal_year}/${a.point_in_time}`.localeCompare(`${b.fiscal_year}/${b.point_in_time}`)
+		);
+	if (!live.length) throw new Error(`no live dataset ${only?.join('/') ?? ''} to replay`);
+	const failed: string[] = [];
+	for (const d of live) {
+		const ds = `${d.fiscal_year}/${d.point_in_time}`;
+		try {
+			// the build that produced the live version (a promote run has no inputs)
+			const [run] = await s.d1<{ inputs_hash: string }>(sql`SELECT inputs_hash FROM runs
+				WHERE fiscal_year = ${d.fiscal_year} AND point_in_time = ${d.point_in_time} AND output_hash = ${d.version_hash}
+				AND inputs_hash IS NOT NULL AND outcome IN ('published', 'staged') ORDER BY id DESC LIMIT 1`);
+			const tarball = tmpFile('raw.tar.gz');
+			if (!run || !(await s.r2Get(`raw/${ds}/${run.inputs_hash}.tar.gz`, tarball)))
+				throw new Error(`no raw snapshot for live version ${d.version_hash}`);
+			fs.rmSync(RAW, { recursive: true, force: true });
+			fs.mkdirSync(RAW, { recursive: true });
+			execFileSync('tar', ['-xzf', tarball, '-C', RAW]);
+			const out = path.join(WORK, 'replay');
+			fs.rmSync(out, { recursive: true, force: true });
+			runSteps(d.fiscal_year, d.point_in_time, out, false);
+			const got = tree(path.join(out, ds));
+			if (got.hash.slice(0, 16) === d.version_hash) {
+				console.log(`${ds}: replay of inputs ${run.inputs_hash} matches live ${d.version_hash}`);
+				continue;
+			}
+			const want = path.join(WORK, 'replay-live');
+			await download(s, d, want);
+			const exp = tree(want);
+			const differ = differingFiles(exp.files, got.files);
+			failed.push(
+				`${ds}: output ${got.hash.slice(0, 16)} ≠ live ${d.version_hash}; ${differ.length} files differ: ${differ.slice(0, 20).join(', ')}${differ.length > 20 ? ', …' : ''}`
+			);
+		} catch (e) {
+			failed.push(`${ds}: ${(e as Error).message}`);
+		}
+	}
+	if (failed.length) {
+		console.error(`\nreplay failed:\n${failed.map((f) => `- ${f}`).join('\n')}`);
+		process.exitCode = 1;
+	} else console.log(`replay: ${live.length} dataset(s) unchanged`);
+}
+
 async function pull(s: Store, staged?: string) {
 	const datasets = await s.d1<DatasetRow>('SELECT * FROM datasets');
 	let rows = datasets.filter((d) => d.status === 'live');
@@ -535,18 +629,8 @@ async function pull(s: Store, staged?: string) {
 	}
 	if (!rows.length) throw new Error('no live datasets in D1');
 	for (const d of rows) {
-		const base = `data/${d.fiscal_year}/${d.point_in_time}/${d.version_hash}`;
 		const dir = path.join('static/data', d.fiscal_year, d.point_in_time);
-		const list = tmpFile('_files.json');
-		if (!(await s.r2Get(`${base}/_files.json`, list)))
-			throw new Error(`${base}/_files.json missing`);
-		const files = JSON.parse(fs.readFileSync(list, 'utf8')) as string[];
-		fs.rmSync(dir, { recursive: true, force: true });
-		for (const rel of files) fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-		await mapLimit(files, s.parallel, async (rel) => {
-			if (!(await s.r2Get(`${base}/${rel}`, path.join(dir, rel))))
-				throw new Error(`${base}/${rel} missing`);
-		});
+		const files = await download(s, d, dir);
 		console.log(
 			`${d.fiscal_year}/${d.point_in_time}: ${d.status} ${d.version_hash}, ${files.length} files → ${dir}`
 		);
@@ -637,7 +721,7 @@ async function alerts(s: Store) {
 			'pipeline:prep-new-fiscal-year',
 			`Data pipeline: prepare for ${prep}`,
 			`The ${prep} Governor's Budget is due around January 10. Its first build will be staged, not published.\n\n` +
-				`- [ ] Review the chart transcriptions in \`scripts/etl/reconciliation.ts\` (\`CHART_TRANSCRIPTIONS\`) and other year-specific notes for ${prep}\n` +
+				`- [ ] Copy \`scripts/etl/years/2026-27.ts\` to \`years/${prep}.ts\` and update the transcriptions (and the other year-specific entries) for ${prep}\n` +
 				`- [ ] When the staged build appears, review it locally: \`npm run data:pull -- --staged ${prep}/governors-budget\` then \`npm run dev\`\n` +
 				`- [ ] Promote it: \`gh workflow run data.yml -f command=promote -f fiscal_year=${prep} -f point_in_time=governors-budget\``,
 			false
@@ -665,14 +749,25 @@ async function alerts(s: Store) {
 
 async function scheduled(s: Store, all: boolean) {
 	const failed: string[] = [];
+	const drifted: string[] = [];
 	const todo = await probe(s, all);
 	for (const [fy, pit] of todo)
 		try {
 			await build(s, fy, pit, {});
 		} catch (e) {
 			console.error(`${fy}/${pit}: build failed:`, e);
-			failed.push(`- ${fy}/${pit}: ${(e as Error).message}`);
+			(e instanceof FormatDriftError ? drifted : failed).push(
+				`- ${fy}/${pit}: ${(e as Error).message}`
+			);
 		}
+	if (drifted.length)
+		await ensureIssue(
+			'pipeline:format-drift',
+			'Data pipeline: a source changed format',
+			`A source no longer looks the way the parsers expect, so the build stopped instead of guessing (the site keeps the previous version):\n\n${drifted.join('\n')}\n\n` +
+				`Open the named file, compare it with the expectation, update the parser (or the check) in \`scripts/etl/\`, and re-run the build.\n\n${LOG_URL ?? ''}`
+		);
+	else if (todo.length) await closeIssue('pipeline:format-drift');
 	if (failed.length)
 		await ensureIssue(
 			'pipeline:build-failed',
@@ -690,12 +785,12 @@ async function scheduled(s: Store, all: boolean) {
 			DELETE FROM runs WHERE outcome IN ('heartbeat', 'noop') AND started_at < ${new Date(Date.now() - 90 * DAY).toISOString()}`
 	);
 	await alerts(s).catch((e) => (console.error('alerts failed:', e), failed.push('- alerts')));
-	if (failed.length) process.exitCode = 1;
+	if (failed.length || drifted.length) process.exitCode = 1;
 }
 
 // ───────────────────────────── CLI ─────────────────────────────
 
-const USAGE = `usage: node scripts/etl/run.ts <build|promote|probe|scheduled|prune|pull> [--local|--remote]
+const USAGE = `usage: node scripts/etl/run.ts <build|promote|probe|scheduled|prune|pull|replay> [--local|--remote]
   [--fiscal-year 2026-27 --point-in-time ${POINTS_IN_TIME.join('|')}] [--force] [--stage] [--version HASH] [--dry-run] [--all] [--staged FY/PIT]`;
 
 async function main() {
@@ -738,6 +833,7 @@ async function main() {
 	else if (cmd === 'scheduled') await scheduled(s, !!a.all);
 	else if (cmd === 'prune') await prune(s, !!a['dry-run']);
 	else if (cmd === 'pull') await pull(s, a.staged);
+	else if (cmd === 'replay') await replay(s, a['fiscal-year'] ? dataset() : undefined);
 	else throw new Error(`unknown command ${cmd}\n${USAGE}`);
 }
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	differingFiles,
 	fyName,
 	fyStart,
 	overdue,
@@ -9,6 +10,7 @@ import {
 	type DatasetRow,
 	type RunRow
 } from '../run.ts';
+import { loadYear } from '../years/index.ts';
 
 const now = new Date('2026-12-15T14:00:00Z');
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString();
@@ -130,4 +132,21 @@ test('isListed: only years and publications ebudget links to count as published'
 	assert.equal(isListed(links, '2025-26', 'may-revision'), false);
 	assert.equal(isListed(links, '2027-28', 'governors-budget'), false); // year not listed yet
 	assert.equal(isListed([], '2026-27', 'enacted'), false); // ebudget unreachable
+});
+
+test('loadYear: a year file loads, a year without one is null', async () => {
+	assert.ok((await loadYear('2026-27'))?.chartTranscriptions.enacted);
+	assert.equal(await loadYear('1999-00'), null);
+});
+
+test('differingFiles: changed, added and removed files, sorted', () => {
+	const t = (o: Record<string, string>) =>
+		new Map(Object.entries(o).map(([k, sha]) => [k, { sha }]));
+	assert.deepEqual(
+		differingFiles(
+			t({ 'meta.json': 'a', 'b.json': 'x', 'gone.json': 'g' }),
+			t({ 'meta.json': 'a', 'b.json': 'y', 'new.json': 'n' })
+		),
+		['b.json', 'gone.json', 'new.json']
+	);
 });

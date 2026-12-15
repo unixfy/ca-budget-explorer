@@ -30,7 +30,9 @@ import {
 	type PointInTime
 } from './lib/ebudget.ts';
 import { readRows, parseAmount, splitRow, type Row } from './lib/rev-pdf.ts';
-import { departmentDifferences, type SourceHelpers } from './lib/recon-explained.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
+import type { SourceHelpers } from './lib/recon-explained.ts';
+import { loadYear } from './years/index.ts';
 import {
 	parseSchedule8,
 	parseSchedule9,
@@ -63,6 +65,8 @@ const args = parseEtlArgs({
 const FY = args.fiscalYear;
 const PIT = args.pointInTime;
 const YK: YearKey[] = ['py', 'cy', 'by'];
+/** The Budget Act before this fiscal year's ("2025 Budget Act" for 2026-27). */
+const PREV_ACT = `${Number(FY.slice(0, 4)) - 1} Budget Act`;
 
 const warnings: string[] = [];
 const warn = (m: string) => {
@@ -104,7 +108,10 @@ function parseSchedule1(rows: Row[]): Record<string, S1Year> {
 			r.toks.some((t) => /^General Fund$/i.test(t.s)) &&
 			r.toks.some((t) => /Special Funds/i.test(t.s))
 	);
-	if (!hdr) throw new Error('schedule 1: header row not found');
+	if (!hdr)
+		throw new FormatDriftError(
+			'BS_SCH1.pdf: expected a column header row with "General Fund" and "Special Funds", found none'
+		);
 	const cols = hdr.toks
 		.filter((t) => /General Fund|Special Funds|Expenditures|Totals/i.test(t.s))
 		.map((t) => ({ s: t.s, c: (t.x + t.r) / 2 }));
@@ -270,80 +277,12 @@ const readJSON = <T>(p: string): T | null => {
 	}
 };
 
-/**
- * Figures printed only as images in the Budget Summary "Summary Charts" chapter,
- * transcribed by hand (dollars in millions). Each is cross-checked against the parsed
- * schedules where both exist (see checks).
- */
-const CHART_TRANSCRIPTIONS: Record<
-	string,
-	{
-		enacted?: {
-			page: number;
-			gfSummary: Record<'cy' | 'by', Record<string, number>>;
-			revenueSourcesPage: number;
-			gfRevenueSubtotal: Record<'cy' | 'by', number>;
-			bsaTransfer: Record<'cy' | 'by', number>;
-		};
-		'may-revision'?: { page: number; by: Record<string, number> };
-	}
-> = {
-	'2026-27': {
-		enacted: {
-			page: 2,
-			gfSummary: {
-				cy: {
-					begin: 56707,
-					revenues: 245817,
-					nonProp98: 157557,
-					prop98: 87746,
-					expenditures: 245303,
-					end: 57221,
-					encumbrances: 27998,
-					sfeu: 29223,
-					psssa: 9195,
-					safetyNet: 0,
-					bsa: 11496
-				},
-				by: {
-					begin: 57221,
-					revenues: 226754,
-					nonProp98: 158546,
-					prop98: 92931,
-					expenditures: 251477,
-					end: 32498,
-					encumbrances: 27998,
-					sfeu: 4500,
-					psssa: 9195,
-					safetyNet: 0,
-					bsa: 15070
-				}
-			},
-			revenueSourcesPage: 4,
-			gfRevenueSubtotal: { cy: 238717, by: 230328 },
-			bsaTransfer: { cy: 7100, by: -3574 }
-		},
-		'may-revision': {
-			page: 2,
-			by: {
-				begin: 56190,
-				revenues: 222874,
-				expenditures: 246566,
-				end: 32498,
-				encumbrances: 27998,
-				sfeu: 4500,
-				psssa: 10325,
-				safetyNet: 0,
-				bsa: 15075
-			}
-		}
-	}
-};
-
 // ───────────────────────────── main ─────────────────────────────
 
 async function main() {
 	log(`reconciliation ETL ${FY}/${PIT}`);
+	const year = await loadYear(FY);
+	if (!year) warn(`no scripts/etl/years/${FY}.ts: chart transcriptions and year notes are missing`);
 	const f = await new EBudget({
 		fiscalYear: FY,
 		pointInTime: PIT,
@@ -397,7 +336,10 @@ async function main() {
 	const s10 = parseSchedule10(await pdfRows(schedUrl(10)), warn);
 	const s1y = (y: YearKey) => {
 		const v = s1[Y[y]];
-		if (!v) throw new Error(`schedule 1: no block for ${Y[y]}`);
+		if (!v)
+			throw new FormatDriftError(
+				`BS_SCH1.pdf: expected a block for ${Y[y]}, found [${Object.keys(s1).join(', ')}]`
+			);
 		return v;
 	};
 	const fund = (code: string): S10Fund | undefined => s10.funds.find((x) => x.code === code);
@@ -441,7 +383,7 @@ async function main() {
 	})();
 
 	// ---- Summary Charts transcription (Prop 98 split)
-	const chartE = PIT === 'enacted' ? CHART_TRANSCRIPTIONS[FY]?.enacted : undefined;
+	const chartE = PIT === 'enacted' ? year?.chartTranscriptions.enacted : undefined;
 	const chartSrc = (page: number): SourceRef => ({ ...SRC.charts, page });
 
 	// ---- General Fund bridge
@@ -650,6 +592,7 @@ async function main() {
 			docs[p.pointInTime] = d;
 			log(`  narrative ${p.pointInTime}: ${d.paras.length} paragraphs`);
 		} catch (e) {
+			if (e instanceof FormatDriftError) throw e;
 			warn(`${p.name}: ${(e as Error).message}`);
 		}
 	}
@@ -741,7 +684,7 @@ async function main() {
 	fact(
 		'governors-budget',
 		'gb-revenue-up',
-		'General Fund revenue upgrade since the 2025 Budget Act (3-year window)',
+		`General Fund revenue upgrade since the ${PREV_ACT} (3-year window)`,
 		R('higher by more than AMT over the budget window')
 	);
 	fact(
@@ -767,7 +710,7 @@ async function main() {
 	fact(
 		'enacted',
 		'e-prior-savings',
-		'Ongoing savings from 2025 Budget Act reductions',
+		`Ongoing savings from ${PREV_ACT} reductions`,
 		R('almost AMT in ongoing savings')
 	);
 
@@ -967,10 +910,11 @@ async function main() {
 				});
 			else warn("Governor's Budget Schedule 1 not available");
 		} catch (e) {
+			if (e instanceof FormatDriftError) throw e;
 			warn(`Governor's Budget Schedule 1: ${(e as Error).message}`);
 		}
 	}
-	const mt = CHART_TRANSCRIPTIONS[FY]?.['may-revision'];
+	const mt = year?.chartTranscriptions['may-revision'];
 	if (PIT === 'enacted' && mt) {
 		const mf = (fetchers['may-revision'] ??= await new EBudget({
 			fiscalYear: FY,
@@ -1321,43 +1265,9 @@ async function main() {
 			? `Narrative prints ${fWithdrawn?.printed}. Compared with gross withdrawals (${fmtB(-bsaFcs.withdrawals.py)} + ${fmtB(-bsaFcs.withdrawals.cy)}); Schedule 10’s net ${fmtB(-(bsa10.revenues.py + bsa10.revenues.cy))} also nets ${fmtB(bsa10.revenues.py + bsa10.revenues.cy - bsaFcs.withdrawals.py - bsaFcs.withdrawals.cy)} of true-up deposits.`
 			: undefined
 	);
-	if (bsaFcs && FY === '2026-27') {
-		// Documented: the $12.2B is the 2024 Budget Act's authorization ($5.1B + $7.1B).
-		const AUTH = { py: 5_100_000, cy: 7_100_000 };
-		const intro = (fy: string, page: number): SourceRef => ({
-			label: `California State Budget ${fy} (Enacted Budget Summary) — Introduction`,
-			url: `${EBUDGET}/${fy}/pdf/Enacted/BudgetSummary/Introduction.pdf`,
-			page
-		});
-		explain(
-			'narr-bsa-withdrawn',
-			`The narrative’s “approximately $12.2 billion” is the 2024 Budget Act’s authorization — $5.1 billion in ${Y.py} and $7.1 billion in ${Y.cy} (2024-25 Enacted Budget Summary, Introduction p. 3; restated in the 2025-26 Enacted Budget Summary, Introduction p. 3). The amounts booked as withdrawals in the BSA fund condition statement are ${fmtB(-bsaFcs.withdrawals.py)} and ${fmtB(-bsaFcs.withdrawals.cy)}. (The rest of the gap to Schedule 10’s net figure is the 2024-25 true-up deposits, which Schedule 10 nets against the withdrawals — see the “BSA net transfers” check.)`,
-			[
-				{
-					label: `${Y.py} BSA withdrawal: booked vs. authorized`,
-					amount: -bsaFcs.withdrawals.py - AUTH.py,
-					cause: `The 2024 Budget Act summary describes a $5.1 billion ${Y.py} withdrawal; every BSA fund condition statement since the 2024 Budget Act books it at ${(-bsaFcs.withdrawals.py).toLocaleString('en-US')}K (2024-25 Enacted 9658 FCS p. 1, “(BSA Withdrawal) … -4,926,000”; 2026-27 Enacted 9658 FCS p. 1). The narrative carries the rounded authorization forward.`,
-					sources: [
-						intro('2024-25', 3),
-						intro('2025-26', 3),
-						{
-							label:
-								'9658 Budget Stabilization Account — Fund Condition Statement (2024 Budget Act)',
-							url: `${EBUDGET}/2024-25/pdf/Enacted/GovernorsBudget/8000/9658FCS.pdf`,
-							page: 1
-						},
-						bsaFcsSrc
-					]
-				},
-				{
-					label: `${Y.cy} BSA withdrawal: booked vs. authorized`,
-					amount: -bsaFcs.withdrawals.cy - AUTH.cy,
-					cause: `Booked at the authorized $7.1 billion.`,
-					sources: [intro('2025-26', 3), bsaFcsSrc]
-				}
-			].filter((i) => i.amount !== 0 || i.label.startsWith(Y.py))
-		);
-	}
+	const bsaWithdrawn =
+		bsaFcs && year?.bsaWithdrawn?.({ Y, withdrawals: bsaFcs.withdrawals, bsaFcsSrc, fmtB });
+	if (bsaWithdrawn) explain('narr-bsa-withdrawn', bsaWithdrawn.summary, bsaWithdrawn.items);
 	if (fShort && docs['may-revision']) {
 		const mr = facts.find((x) => x.id === 'mr-gb-shortfall');
 		if (mr)
@@ -1449,7 +1359,7 @@ async function main() {
 			}),
 			api: (p) => ({ label: `ebudget.ca.gov API: ${p}`, url: f.apiUrl(p) })
 		};
-		const known = departmentDifferences(FY, PIT, helpers);
+		const known = year?.departmentDifferences[PIT]?.(helpers) ?? [];
 		const codes = [...new Set([...expDept.keys(), ...s9Dept.keys()])].sort();
 		for (const y of YK)
 			for (const [k, s9k] of FT) {
@@ -1522,7 +1432,7 @@ async function main() {
 	add({
 		id: 'balance',
 		title: 'Spending is partly paid from last year’s balance',
-		body: `The General Fund starts ${Y.by} with ${fmtB(by.beginningBalance)} carried in: ${fmtB(gfYears.cy.encumbrances)} already committed (encumbrances) and ${fmtB(gfYears.cy.sfeu)} in the discretionary reserve${revUp ? `, built up as revenue ran ${revUp.printed.replace('$', 'more than $')} above the 2025 Budget Act forecast from ${Y.py} through ${Y.by} (Governor’s Budget estimate)` : ''}. Spending of ${fmtB(by.expenditures)} exceeds revenues and transfers by ${fmtB(by.expenditures - by.revenuesAndTransfers)}, and that gap is covered by drawing the balance down to ${fmtB(by.endingBalance)}. The State measures a balanced budget by a positive SFEU at year end (${fmtB(by.sfeu)}), so a planned draw on the carry-in is consistent with a balanced budget.`,
+		body: `The General Fund starts ${Y.by} with ${fmtB(by.beginningBalance)} carried in: ${fmtB(gfYears.cy.encumbrances)} already committed (encumbrances) and ${fmtB(gfYears.cy.sfeu)} in the discretionary reserve${revUp ? `, built up as revenue ran ${revUp.printed.replace('$', 'more than $')} above the ${PREV_ACT} forecast from ${Y.py} through ${Y.by} (Governor’s Budget estimate)` : ''}. Spending of ${fmtB(by.expenditures)} exceeds revenues and transfers by ${fmtB(by.expenditures - by.revenuesAndTransfers)}, and that gap is covered by drawing the balance down to ${fmtB(by.endingBalance)}. The State measures a balanced budget by a positive SFEU at year end (${fmtB(by.sfeu)}), so a planned draw on the carry-in is consistent with a balanced budget.`,
 		amount: by.endingBalance - by.beginningBalance,
 		tone: 'removes',
 		sources: [
@@ -1608,8 +1518,7 @@ async function main() {
 			summary,
 			facts,
 			solutions,
-			solutionsNote:
-				'The Enacted Budget Summary does not print a single table of budget solutions. Categories are the May Revision’s, which the 2026 Budget Act “largely maintains”; revenue measures are as enacted.',
+			solutionsNote: `The Enacted Budget Summary does not print a single table of budget solutions. Categories are the May Revision’s, which the ${FY.slice(0, 4)} Budget Act “largely maintains”; revenue measures are as enacted.`,
 			revenueMeasures,
 			quotes
 		},
@@ -1634,11 +1543,7 @@ async function main() {
 			'Figures marked “transcribed” come from Summary Charts printed as images and were keyed by hand (millions); each is cross-checked against Schedule 1 where both exist.',
 			'Transfers to the BSA, Safety Net Reserve and Surplus Holding Account are taken from those funds’ Schedule 10 rows (revenues = transfers in); “other transfers” is the remainder of Schedule 8 net transfers & loans.',
 			'Check status: “ties” = within tolerance; “explained” = the sources genuinely differ and documented, cited causes account for the whole difference; “differs” = unexplained.',
-			...(FY === '2026-27' && PIT === 'enacted'
-				? [
-						'Explorer spending excludes fund 0201 Medical Providers Interim Payment Fund (Health Care Services; ebudget class “federal”): it is financed by General Fund / Federal Trust Fund loans and its expenditures are moved to the regular Budget Act items (Gov. Code 16531.1; DOF Manual of State Funds, fund 0201), and Schedule 9 does not count it. Where ebudget’s expenditures-by-fund API differs from a department’s printed Detail of Appropriations (2026-27 Enacted: 9889 PSSSA, 2025-26 −$3,370,962K in the API vs. −$3,870,962K printed, which matches Schedule 9), the explorer uses the printed figure.'
-					]
-				: []),
+			...(year?.notes[PIT] ?? []),
 			...reconNotes
 		],
 		warnings

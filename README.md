@@ -62,17 +62,26 @@ funds; those double-count, so the explorer reports them separately and never add
 - **Every build:** downloads everything fresh, builds twice and requires byte-identical output,
   requires at least as many reconciliation checks to pass as the live version, uploads, then flips
   the D1 pointer last. Any failure leaves the site on the previous version.
+- **Pull requests that touch `scripts/etl/`** run `run.ts replay`: each live dataset is rebuilt
+  offline from its archived raw inputs (`raw/{fy}/{pit}/{inputsHash}.tar.gz`) with the PR's code,
+  and the output hash must equal the live version's. A mismatch fails the check and lists the files
+  that differ; if the output change is intended, merge anyway and the next build publishes it. Locally:
+  `node scripts/etl/run.ts replay --local [--fiscal-year FY --point-in-time POINT]`. Pull requests
+  from forks get no secrets, so the replay is skipped there.
 - **First dataset of a new fiscal year** is _staged_, not published. A person reviews it first.
+  So is every build of a year without `scripts/etl/years/<fy>.ts` (the hand-entered chart
+  transcriptions and year notes): the staged-review issue says to add it.
 
 Problems arrive as GitHub issues (GitHub emails you):
 
-| Label                           | Meaning                                      | What to do                                                                               |
-| ------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `pipeline:staged-review`        | A build is waiting for review                | `npm run data:pull -- --staged FY/POINT`, `npm run dev`, then promote (below)            |
-| `pipeline:build-failed`         | A build failed                               | Open the run log in the issue; fix; re-run the workflow                                  |
-| `pipeline:publication-overdue`  | A publication is >7 days past its usual date | Check ebudget.ca.gov and the latest run                                                  |
-| `pipeline:prep-new-fiscal-year` | Opens Dec 1 for January's Governor's Budget  | Update `CHART_TRANSCRIPTIONS` and year-specific notes in `scripts/etl/reconciliation.ts` |
-| `pipeline:token-expiring`       | The Cloudflare token expires within 30 days  | Roll it (below)                                                                          |
+| Label                           | Meaning                                                                         | What to do                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `pipeline:staged-review`        | A build is waiting for review                                                   | `npm run data:pull -- --staged FY/POINT`, `npm run dev`, then promote (below)              |
+| `pipeline:build-failed`         | A build failed                                                                  | Open the run log in the issue; fix; re-run the workflow                                    |
+| `pipeline:format-drift`         | A source no longer looks as the parsers expect (header, JSON field, empty list) | The issue names the file/URL, expected vs. found; fix the parser in `scripts/etl/`, re-run |
+| `pipeline:publication-overdue`  | A publication is >7 days past its usual date                                    | Check ebudget.ca.gov and the latest run                                                    |
+| `pipeline:prep-new-fiscal-year` | Opens Dec 1 for January's Governor's Budget                                     | Copy `scripts/etl/years/2026-27.ts` to `years/<fy>.ts` and update the transcriptions       |
+| `pipeline:token-expiring`       | The Cloudflare token expires within 30 days                                     | Roll it (below)                                                                            |
 
 Common commands (`gh workflow run data.yml -f command=... -f fiscal_year=... -f point_in_time=...`):
 

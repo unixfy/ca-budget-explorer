@@ -17,8 +17,11 @@ type N = Omit<CatalogNode, 'used' | 'level' | 'children'> & {
 
 const DOF = 'https://dof.ca.gov';
 
-/** Publishers not used by the explorer. `fy` is the budget year (e.g. "2026-27"). */
-export function externalPublishers(fy: string): CatalogNode[] {
+/**
+ * Publishers not used by the explorer. `fy` is the budget year (e.g. "2026-27"); `yearVerified`:
+ * the links that depend on `fy` were checked for it (years/{fy}.ts externalLinksVerified).
+ */
+export function externalPublishers(fy: string, yearVerified: boolean): CatalogNode[] {
 	const pubs: N[] = [
 		{
 			id: 'ext/dof-site',
@@ -70,7 +73,7 @@ export function externalPublishers(fy: string): CatalogNode[] {
 							id: 'ext/dof/april1',
 							name: `${fy} Proposed April 1 adjustments (Finance Letters)`,
 							url: `${DOF}/budget/historical-budget-information/historical-budget-publications/${fy}-proposed-april-1st-adjustments-to-the-governors-budget/`,
-							verified: true,
+							verified: yearVerified,
 							formats: ['PDF'],
 							granularity: 'appropriation item'
 						},
@@ -78,7 +81,7 @@ export function externalPublishers(fy: string): CatalogNode[] {
 							id: 'ext/dof/maylet',
 							name: `${fy} Proposed May adjustments (May Revision letters)`,
 							url: `${DOF}/budget/historical-budget-information/historical-budget-publications/${fy}-proposed-may-adjustments-to-the-governors-budget/`,
-							verified: true,
+							verified: yearVerified,
 							formats: ['PDF'],
 							granularity: 'appropriation item',
 							description:
@@ -159,7 +162,7 @@ export function externalPublishers(fy: string): CatalogNode[] {
 							id: 'ext/dof/cashflow',
 							name: `${fy} General Fund cash flow projection`,
 							url: `${DOF}/media/docs/budget/budget-reports-and-analyses/${fy}-Cash-Flow-Projection.pdf`,
-							verified: true,
+							verified: yearVerified,
 							formats: ['PDF'],
 							units: 'millions of dollars',
 							granularity: 'month'

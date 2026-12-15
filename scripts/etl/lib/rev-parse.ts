@@ -2,6 +2,7 @@
  * Parsers for DOF Summary Schedules (8, 9, 10) and departmental Fund Condition
  * Statement (FCS) PDFs, as published on ebudget.ca.gov. All amounts are in thousands.
  */
+import { FormatDriftError } from './format-drift.ts';
 import { type Row, splitRow, isUpper, titleCase, slugify } from './rev-pdf.ts';
 
 export type Tri = { py: number; cy: number; by: number };
@@ -10,6 +11,29 @@ const tri = (a: number[], i0: number, step: number): Tri => ({
 	cy: a[i0 + step],
 	by: a[i0 + 2 * step]
 });
+
+/** Page 1 must carry the schedule's title, and every page its column header row. */
+function expectLayout(
+	rows: Row[],
+	file: string,
+	title: RegExp,
+	header: string,
+	headerMarker: (r: Row) => boolean
+) {
+	const top = rows
+		.filter((r) => r.page === 1)
+		.slice(0, 4)
+		.map((r) => r.toks.map((t) => t.s).join(' '));
+	if (!top.some((t) => title.test(t)))
+		throw new FormatDriftError(
+			`${file} p1: expected the title "${title.source}", found "${top.join(' / ')}"`
+		);
+	for (const p of new Set(rows.map((r) => r.page)))
+		if (!rows.some((r) => r.page === p && headerMarker(r)))
+			throw new FormatDriftError(
+				`${file} p${p}: expected a column header row (${header}), found none`
+			);
+}
 
 /** Drop page headers (everything at/above the column-header row) and footers. */
 function bodyRows(rows: Row[], headerMarker: (r: Row) => boolean): Row[] {
@@ -123,7 +147,9 @@ export function parseSchedule8(rows: Row[], warn: (m: string) => void): Schedule
 		.slice(0, 3)
 		.map((r) => r.toks.map((t) => t.s).join(' '))
 		.join(' / ');
-	const body = bodyRows(rows, (r) => r.toks.some((t) => t.s === 'Sources'));
+	const marker = (r: Row) => r.toks.some((t) => t.s === 'Sources');
+	expectLayout(rows, 'BS_SCH8.pdf', /COMPARATIVE STATEMENT OF REVENUES/, '"Sources"', marker);
+	const body = bodyRows(rows, marker);
 	const evs = events(body, 170, 9, /^\d{7}\s*-/, warn);
 	const cats: S8Group[] = [];
 	let cat: S8Group | null = null;
@@ -173,6 +199,15 @@ export function parseSchedule8(rows: Row[], warn: (m: string) => void): Schedule
 			(sub ?? cat)?.sources.push(src);
 		}
 	}
+	const found = cats.map((c) => c.slug).join(', ');
+	if (found !== 'major, minor, transfers')
+		throw new FormatDriftError(
+			`BS_SCH8.pdf: expected sections major taxes, minor revenues, transfers and loans, found [${found}]`
+		);
+	if (!out.totalRevenues)
+		throw new FormatDriftError(
+			`BS_SCH8.pdf: expected a "Total Revenues" row with 9 values, found none`
+		);
 	return out;
 }
 
@@ -193,7 +228,9 @@ export interface Schedule10 {
 }
 
 export function parseSchedule10(rows: Row[], warn: (m: string) => void): Schedule10 {
-	const body = bodyRows(rows, (r) => r.toks.some((t) => /^\d{4}-\d{2}$/.test(t.s)));
+	const marker = (r: Row) => r.toks.some((t) => /^\d{4}-\d{2}$/.test(t.s));
+	expectLayout(rows, 'BS_SCH10.pdf', /SUMMARY OF FUND CONDITION STATEMENTS/, 'years', marker);
+	const body = bodyRows(rows, marker);
 	const evs = events(body, 160, 10, /^\d{4}\s*-/, warn);
 	const funds: S10Fund[] = [];
 	const totals: Schedule10['totals'] = {};
@@ -219,6 +256,10 @@ export function parseSchedule10(rows: Row[], warn: (m: string) => void): Schedul
 			totals[slugify(e.label.replace(/^totals?,?\s*/i, ''))] = fromVals(e.vals);
 		}
 	}
+	if (!funds.some((f) => f.section === 'special') || !totals['special-funds'])
+		throw new FormatDriftError(
+			`BS_SCH10.pdf: expected special fund rows and a "Totals, Special Funds" row with 10 values, found ${funds.length} funds and totals [${Object.keys(totals).join(', ')}]`
+		);
 	return { funds, totals };
 }
 
@@ -268,10 +309,16 @@ const s9vals = (v: number[]): S9Amounts => ({
 });
 
 export function parseSchedule9(rows: Row[], warn: (m: string) => void): Schedule9 {
-	const body = bodyRows(
+	const marker = (r: Row) =>
+		r.toks.some((t) => /^Fund$/.test(t.s)) && r.toks.some((t) => /^Total$/.test(t.s));
+	expectLayout(
 		rows,
-		(r) => r.toks.some((t) => /^Fund$/.test(t.s)) && r.toks.some((t) => /^Total$/.test(t.s))
+		'BS_SCH9.pdf',
+		/COMPARATIVE STATEMENT OF EXPENDITURES/,
+		'"Fund", "Total"',
+		marker
 	);
+	const body = bodyRows(rows, marker);
 	const agencies: S9Agency[] = [];
 	const out: Schedule9 = { agencies };
 	let cur: S9Agency | null = null;
@@ -322,6 +369,10 @@ export function parseSchedule9(rows: Row[], warn: (m: string) => void): Schedule
 			else warn(`schedule 9: unmatched agency total "${label}"`);
 		} else if (/^GRAND TOTAL/.test(label) && vals.length === 15) out.grandTotal = s9vals(vals);
 	}
+	if (!out.grandTotal || !agencies.some((a) => a.depts.length))
+		throw new FormatDriftError(
+			`BS_SCH9.pdf: expected department "Totals," rows and a "GRAND TOTAL" row with 15 values, found ${agencies.length} agencies, grand total ${out.grandTotal ? 'present' : 'missing'}`
+		);
 	return out;
 }
 

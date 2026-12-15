@@ -19,6 +19,7 @@ import path from 'node:path';
 import { EBudget, parseEtlArgs, writeFileAtomic } from './lib/ebudget.ts';
 import { readRows } from './lib/rev-pdf.ts';
 import { parseSchedule9, type S9Character } from './lib/rev-parse.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
 import { GROUPS, RULES, classify, describeRule, type Character } from './lib/spend-types.ts';
 import type {
 	BudgetNode,
@@ -279,6 +280,7 @@ async function main() {
 			};
 		} else warn(`Schedule 9 not published: ${url}`);
 	} catch (e) {
+		if (e instanceof FormatDriftError) throw e;
 		warn(`Schedule 9 unavailable: ${(e as Error).message}`);
 	}
 	const s9Dept = new Map<string, Record<Character, Triple>>();

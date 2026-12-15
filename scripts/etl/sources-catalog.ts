@@ -10,7 +10,7 @@
  *     earlier publications of the same year (what the ETLs actually downloaded):
  *     file counts, bytes and PDF page counts (pdfjs; --no-pages skips page counting);
  *   - data-raw/{fiscalYear}/{pointInTime}/exp-validation.json and reconciliation.json for pain-point examples;
- *   - scripts/etl/reconciliation.ts (text only) to count hand-transcribed chart figures;
+ *   - scripts/etl/years/{fiscalYear}.ts to count hand-transcribed chart figures;
  *   - scripts/etl/sources-catalog.static.ts: hand-curated sources the explorer does not use.
  *
  * Output: static/data/{fiscalYear}/{pointInTime}/sources-catalog.json (see src/lib/data/sources-catalog.ts).
@@ -28,6 +28,7 @@ import type {
 } from '../../src/lib/data/sources-catalog.ts';
 import type { SourceRef } from '../../src/lib/data/schema.ts';
 import { externalPublishers } from './sources-catalog.static.ts';
+import { loadYear } from './years/index.ts';
 import {
 	EBudget,
 	POINTS_IN_TIME,
@@ -358,29 +359,18 @@ const recon = readJson<{
 	};
 }>(path.join(OUT_DIR, 'reconciliation.json'));
 
-// hand-transcribed chart figures for this fiscal year (count numeric literals in the FY block)
-let transcribed = 0;
-{
-	const src = fs.existsSync('scripts/etl/reconciliation.ts')
-		? fs.readFileSync('scripts/etl/reconciliation.ts', 'utf8')
-		: '';
-	const start = src.indexOf('const CHART_TRANSCRIPTIONS');
-	if (start >= 0) {
-		const block = src.slice(start, src.indexOf('\n};', start));
-		const fyAt = block.indexOf(`'${FY}'`);
-		if (fyAt >= 0) {
-			// up to the next fiscal-year key, if any
-			const next = block.slice(fyAt + 3).search(/'\d{4}-\d{2}'\s*:/);
-			const body = next >= 0 ? block.slice(fyAt, fyAt + 3 + next) : block.slice(fyAt);
-			const pits = PIT === 'enacted' ? ['enacted', 'may-revision'] : [PIT];
-			for (const p of pits) {
-				const m = body.match(new RegExp(`\\n\\t\\t'?${p}'?: \\{([\\s\\S]*?)\\n\\t\\t\\}`));
-				if (!m) continue;
-				for (const x of m[1].matchAll(/(\w+):\s*(-?\d+)/g)) if (!/page$/i.test(x[1])) transcribed++;
-			}
-		}
-	}
-}
+// hand-transcribed chart figures for this fiscal year (numbers in years/{fy}.ts, pages aside)
+const year = await loadYear(FY);
+const countNums = (o: unknown, key = ''): number =>
+	typeof o === 'number'
+		? Number(!/page$/i.test(key))
+		: o && typeof o === 'object'
+			? Object.entries(o).reduce((n, [k, v]) => n + countNums(v, k), 0)
+			: 0;
+const transcribed = (PIT === 'enacted' ? (['enacted', 'may-revision'] as const) : [PIT]).reduce(
+	(n, p) => n + countNums(year?.chartTranscriptions[p as 'enacted' | 'may-revision']),
+	0
+);
 
 // agency code systems: org records whose web (display) agency differs from the org (PDF folder) agency
 let agencyDiff = 0;
@@ -1189,7 +1179,7 @@ const root: CatalogNode = {
 	used: true,
 	kind: 'official',
 	description: `Where the numbers for the ${FY} ${meta.publication} budget come from — and where else budget information lives.`,
-	children: [ebudget, ...externalPublishers(FY)]
+	children: [ebudget, ...externalPublishers(FY, year?.externalLinksVerified ?? false)]
 };
 
 // ───────────────────────────── stats ─────────────────────────────

@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EBudget, parseEtlArgs, schedulesOptional, writeFileAtomic } from './lib/ebudget.ts';
 import { readRows, splitRow } from './lib/rev-pdf.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
 import {
 	parseSchedule8,
 	parseSchedule9,
@@ -138,6 +139,10 @@ async function main() {
 			})
 		);
 		fcsFunds = results.flat();
+		if (!fcsFunds.length)
+			throw new FormatDriftError(
+				`fund condition statement PDFs (${orgs.length}, e.g. ${f.fcsPdfUrl(orgs[0][1], orgs[0][0])}): expected funds with a year header row and BEGINNING BALANCE, found none`
+			);
 		// downloads finish in any order: sort so fcsRefs[0] (cited below) is stable
 		fcsRefs.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 		const seen = new Set<string>();
@@ -355,7 +360,10 @@ async function main() {
 				sfNode.amounts as Tri,
 				sf
 			);
-		} else warn('Schedule 1: could not locate 3 "Revenues and transfers" rows');
+		} else
+			throw new FormatDriftError(
+				`BS_SCH1.pdf: expected 3 "Revenues and transfers" rows with 2+ values, found ${vals.length}`
+			);
 	}
 	if (s10) {
 		const gf = s10.funds.find((x) => x.code === '0001');
@@ -424,7 +432,10 @@ async function main() {
 				tot6,
 				500
 			);
-		}
+		} else
+			throw new FormatDriftError(
+				`BS_SCH6.pdf: expected rows for ${YRS.map((k) => years[k]).join(', ')} with 8+ values, found ${h.length} year rows`
+			);
 	}
 	// ebudget GF sankey (millions)
 	const sankey = await f.api<{
