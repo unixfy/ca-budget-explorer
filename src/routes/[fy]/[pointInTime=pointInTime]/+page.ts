@@ -13,7 +13,9 @@ export const load: PageLoad = async ({ parent, fetch }) => {
 	// the page only reads the trees in the browser ($effect), so the server never downloads them
 	if (!browser) return { exp: new Promise<never>(() => {}), rev: new Promise<never>(() => {}) };
 	const exp = getTree(ds.dir, 'expenditures', fetch);
-	const rev = getTree(ds.dir, 'revenues', fetch).catch(() => null);
+	const rev = ds.meta.noRevenueStatement
+		? Promise.resolve(null)
+		: getTree(ds.dir, 'revenues', fetch).catch(() => null);
 	// handled by the page; avoid an unhandled-rejection warning if it fails before then
 	exp.catch(() => {});
 	return { exp, rev };

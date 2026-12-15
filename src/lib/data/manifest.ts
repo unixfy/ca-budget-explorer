@@ -26,3 +26,9 @@ export function toManifest(rows: DatasetRow[]): Manifest {
 		}))
 	};
 }
+
+/** Datasets of fiscal year `fy` that publish a revenue statement (the May Revision doesn't), in publication order. */
+export const withRevenueStatement = (m: Manifest, fy: string) =>
+	m.datasets
+		.filter((d) => d.fiscalYear === fy && d.pointInTime !== 'may-revision')
+		.sort((a, b) => ORDER.indexOf(a.pointInTime) - ORDER.indexOf(b.pointInTime));

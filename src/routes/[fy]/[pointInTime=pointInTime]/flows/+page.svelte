@@ -11,6 +11,7 @@
 	import FlowList from '#lib/components/flows/FlowList.svelte';
 	import FlowTable from '#lib/components/flows/FlowTable.svelte';
 	import PageTab from '#lib/components/atlas/PageTab.svelte';
+	import NoRevenuePage from '#lib/components/NoRevenuePage.svelte';
 	import Legend, { type LegendItem } from '#lib/components/atlas/Legend.svelte';
 	import { atlasIndex, type AtlasRef } from '#lib/atlas.ts';
 	import { settings } from '#lib/settings.svelte.ts';
@@ -19,7 +20,8 @@
 
 	let { data }: PageProps = $props();
 	const ds = $derived(data.ds);
-	const flows = $derived(data.flows);
+	// null only for a spending-only dataset, which renders the note below and never reads it
+	const flows = $derived(data.flows!);
 	const Y = $derived(ds.meta.years);
 	const yearLabel = $derived(Y[flows.year]);
 
@@ -214,98 +216,103 @@
 	const terms = $derived(GLOSSARY.filter((g) => flows.nodes.some((n) => g.test.test(n.name))));
 </script>
 
-<svelte:head><title>Follow the money · {yearLabel} · California Budget Explorer</title></svelte:head
->
+<svelte:head>
+	{#if data.flows}<title>Follow the money · {yearLabel} · California Budget Explorer</title>{/if}
+</svelte:head>
 
-<PageTab label="Money flow" />
+{#if !data.flows}
+	<NoRevenuePage {ds} tab="Money flow" title="Follow the money" />
+{:else}
+	<PageTab label="Money flow" />
 
-<div class="mt-4 grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,68ch)_17rem] lg:items-start">
-	<header>
-		<h1 class="text-4xl leading-[1.05] font-bold tracking-tight text-balance md:text-5xl">
-			Follow the money
-		</h1>
-		<p class="mt-3 text-lg leading-snug text-balance">
-			Where <strong class="tabular-nums">{money(total)}</strong> in revenue, federal money and
-			reserves comes from, which funds it goes through, and what it pays for in {yearLabel}.
-		</p>
-		<div class="mt-1">
-			<SourceChip sources={flows.sources} fy={ds.fy} pit={ds.pit} product="flows" />
-		</div>
-		<p class="mt-4 leading-relaxed">
-			That {money(total)} counts
-			{#if federalIn}{money(federalIn)} of federal funds{/if}{#if federalIn && reservesIn}
-				and{/if}
-			{#if reservesIn}{money(reservesIn)} drawn from reserves{/if}
-			alongside state taxes and fees. Agencies spend
-			<strong class="tabular-nums">{money(spending)}</strong> of it (state and federal funds){#if stateFunds != null},
-				of which {money(stateFunds)} is state funds, the Department of Finance’s headline figure{/if};
-			the other {money(total - spending)} moves between funds or into reserves.
-			<a class="link text-primary" href="{routes.reconciliation(ds.fy, ds.pit)}#totals"
-				>How these totals fit together</a
-			>
-		</p>
-		<p class="mt-2 text-sm leading-relaxed text-base-content/80">
-			Shows {yearLabel} amounts from every type of fund. The year and fund settings at the top of the
-			page don’t change this chart.
-		</p>
-	</header>
-	<Legend title="Legend" items={legend} />
-</div>
+	<div class="mt-4 grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,68ch)_17rem] lg:items-start">
+		<header>
+			<h1 class="text-4xl leading-[1.05] font-bold tracking-tight text-balance md:text-5xl">
+				Follow the money
+			</h1>
+			<p class="mt-3 text-lg leading-snug text-balance">
+				Where <strong class="tabular-nums">{money(total)}</strong> in revenue, federal money and
+				reserves comes from, which funds it goes through, and what it pays for in {yearLabel}.
+			</p>
+			<div class="mt-1">
+				<SourceChip sources={flows.sources} fy={ds.fy} pit={ds.pit} product="flows" />
+			</div>
+			<p class="mt-4 leading-relaxed">
+				That {money(total)} counts
+				{#if federalIn}{money(federalIn)} of federal funds{/if}{#if federalIn && reservesIn}
+					and{/if}
+				{#if reservesIn}{money(reservesIn)} drawn from reserves{/if}
+				alongside state taxes and fees. Agencies spend
+				<strong class="tabular-nums">{money(spending)}</strong> of it (state and federal funds){#if stateFunds != null},
+					of which {money(stateFunds)} is state funds, the Department of Finance’s headline figure{/if};
+				the other {money(total - spending)} moves between funds or into reserves.
+				<a class="link text-primary" href="{routes.reconciliation(ds.fy, ds.pit)}#totals"
+					>How these totals fit together</a
+				>
+			</p>
+			<p class="mt-2 text-sm leading-relaxed text-base-content/80">
+				Shows {yearLabel} amounts from every type of fund. The year and fund settings at the top of the
+				page don’t change this chart.
+			</p>
+		</header>
+		<Legend title="Legend" items={legend} />
+	</div>
 
-<div class="mt-8 mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-	<p class="sr-only text-sm text-base-content/80 sm:not-sr-only">
-		Hover over, tap or tab to any bar to trace its flows and see its amount. Click it, tap it again
-		or press Enter to explore it.
+	<div class="mt-8 mb-2 flex min-h-6 flex-wrap items-center justify-between gap-x-6 gap-y-2">
+		<p class="sr-only text-sm text-base-content/80 sm:not-sr-only">
+			Hover over, tap or tab to any bar to trace its flows and see its amount. Click it, tap it
+			again or press Enter to explore it.
+		</p>
+		{#if canFold}
+			<label class="label hidden cursor-pointer gap-2 text-sm text-base-content sm:flex">
+				<input type="checkbox" class="toggle toggle-sm" bind:checked={showAll} />
+				Show every spending area separately
+			</label>
+		{/if}
+	</div>
+	<p role="status" class="min-h-5 text-sm">
+		{#if pending}
+			<span class="loading loading-xs loading-spinner align-middle" aria-hidden="true"></span>
+			Opening {pending.name}…
+		{/if}
 	</p>
-	{#if canFold}
-		<label class="label hidden cursor-pointer gap-2 text-sm text-base-content sm:flex">
-			<input type="checkbox" class="toggle toggle-sm" bind:checked={showAll} />
-			Show every spending area separately
-		</label>
-	{/if}
-</div>
-<p role="status" class="min-h-5 text-sm">
-	{#if pending}
-		<span class="loading loading-xs loading-spinner align-middle" aria-hidden="true"></span>
-		Opening {pending.name}…
-	{/if}
-</p>
 
-<div class="hidden pt-2 pb-4 sm:block" class:cursor-progress={pending} aria-busy={!!pending}>
-	<Sankey
-		flows={view}
-		height={Math.max(520, Math.min(900, view.nodes.length * 26))}
-		onselect={select}
-		busyId={pending?.id}
-		{agencyTints}
+	<div class="hidden pt-2 pb-4 sm:block" class:cursor-progress={pending} aria-busy={!!pending}>
+		<Sankey
+			flows={view}
+			height={Math.max(520, Math.min(900, view.nodes.length * 26))}
+			onselect={select}
+			busyId={pending?.id}
+			{agencyTints}
+		/>
+	</div>
+	<div class="sm:hidden" aria-busy={!!pending}>
+		<FlowList {flows} onselect={select} busyId={pending?.id} {agencyTints} {refOf} />
+	</div>
+
+	<div class="mt-8 max-w-[68ch]">
+		<p class="text-sm leading-relaxed text-base-content/80">
+			Fund totals may not balance exactly because of transfers, reserves and reimbursements.
+		</p>
+		{#if terms.length}
+			<section class="atlas-inset mt-4 p-4" aria-labelledby="flow-terms">
+				<h2 id="flow-terms" class="map-label text-xs">Terms on this map</h2>
+				<dl class="mt-2 space-y-2 text-sm leading-relaxed">
+					{#each terms as t (t.term)}
+						<div>
+							<dt class="inline font-semibold">{t.term}:</dt>
+							<dd class="inline">{t.def}</dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
+		{/if}
+	</div>
+
+	<FlowTable
+		{flows}
+		caption="Every flow in {yearLabel}, from revenue source to fund and from fund to spending area"
 	/>
-</div>
-<div class="sm:hidden" aria-busy={!!pending}>
-	<FlowList {flows} onselect={select} busyId={pending?.id} {agencyTints} {refOf} />
-</div>
 
-<div class="mt-8 max-w-[68ch]">
-	<p class="text-sm leading-relaxed text-base-content/80">
-		Fund totals may not balance exactly because of transfers, reserves and reimbursements.
-	</p>
-	{#if terms.length}
-		<section class="atlas-inset mt-4 p-4" aria-labelledby="flow-terms">
-			<h2 id="flow-terms" class="map-label text-xs">Terms on this map</h2>
-			<dl class="mt-2 space-y-2 text-sm leading-relaxed">
-				{#each terms as t (t.term)}
-					<div>
-						<dt class="inline font-semibold">{t.term}:</dt>
-						<dd class="inline">{t.def}</dd>
-					</div>
-				{/each}
-			</dl>
-		</section>
-	{/if}
-</div>
-
-<FlowTable
-	{flows}
-	caption="Every flow in {yearLabel}, from revenue source to fund and from fund to spending area"
-/>
-
-<div class="mt-8"><SourceList sources={flows.sources} /></div>
+	<div class="mt-8"><SourceList sources={flows.sources} /></div>
+{/if}

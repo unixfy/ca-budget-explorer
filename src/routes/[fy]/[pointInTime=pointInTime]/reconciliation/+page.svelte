@@ -12,6 +12,8 @@
 	import { settings } from '#lib/settings.svelte.ts';
 	import { CATEGORICAL, OTHER } from '#lib/viz/palette.ts';
 	import { routes } from '#lib/paths.ts';
+	import { withRevenueStatement } from '#lib/data/manifest.ts';
+	import { POINT_IN_TIME_LABELS } from '#lib/data/schema.ts';
 	import SourceChip from '#lib/components/SourceChip.svelte';
 	import SourceList from '#lib/components/SourceList.svelte';
 	import Waterfall, { type WaterfallStep } from '#lib/components/recon/Waterfall.svelte';
@@ -343,15 +345,34 @@
 	<section class="mx-auto max-w-2xl py-16 text-center">
 		<PageTab label="Does it add up?" />
 		<h1 class="mt-4 text-3xl font-bold tracking-tight md:text-5xl">Checking our totals</h1>
-		<p class="mt-4 text-base-content/85">
-			The totals check for the {ds.meta.fiscalYear}
-			{ds.meta.publication} budget isn’t ready yet. It will check this explorer’s totals against the Department
-			of Finance’s summary tables once they have been compared.
-		</p>
+		{#if ds.meta.noRevenueStatement}
+			<p class="mt-4 text-base-content/85">
+				The May Revision doesn’t include the Department of Finance’s summary tables, the statewide
+				totals this page checks the explorer against, so there is nothing to check for it.
+			</p>
+			<ul class="mt-3 space-y-1">
+				{#each withRevenueStatement(ds.manifest, ds.fy) as d (d.pointInTime)}
+					<li>
+						<a class="text-primary" href={routes.reconciliation(d.fiscalYear, d.pointInTime)}
+							>Totals check for the {d.fiscalYear} {POINT_IN_TIME_LABELS[d.pointInTime]}</a
+						>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="mt-4 text-base-content/85">
+				The totals check for the {ds.meta.fiscalYear}
+				{ds.meta.publication} budget isn’t ready yet. It will check this explorer’s totals against the
+				Department of Finance’s summary tables once they have been compared.
+			</p>
+		{/if}
 		<div class="mt-6 flex justify-center gap-2">
 			<a
 				class="map-label inline-flex min-h-11 items-center bg-primary px-4 text-sm text-primary-content no-underline"
-				href={routes.flows(ds.fy, ds.pit)}>Follow the money instead</a
+				href={ds.meta.noRevenueStatement
+					? routes.tree(ds.fy, ds.pit, 'expenditures')
+					: routes.flows(ds.fy, ds.pit)}
+				>{ds.meta.noRevenueStatement ? 'Explore spending instead' : 'Follow the money instead'}</a
 			>
 			<a
 				class="inline-flex min-h-11 items-center px-2 text-primary"

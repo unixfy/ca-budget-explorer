@@ -21,6 +21,7 @@
 	import FundMix from '#lib/components/FundMix.svelte';
 	import SourceList from '#lib/components/SourceList.svelte';
 	import SourceChip from '#lib/components/SourceChip.svelte';
+	import NoRevenueNote from '#lib/components/NoRevenueNote.svelte';
 
 	let { data }: PageProps = $props();
 	const ds = $derived(data.ds);
@@ -454,18 +455,21 @@
 							</td>
 						</tr>
 					{/each}
-					<tr>
-						<th scope="row" class="py-1.5 pr-2 text-left align-top font-normal">
-							<span class="block font-semibold">State tax and fee revenue</span>
-							<span class="block text-xs text-base-content/75"
-								>General Fund and special fund revenue</span
-							>
-						</th>
-						<td class="py-1.5 text-right align-top whitespace-nowrap tabular-nums">
-							<span class="block font-semibold">{money(stateRevenue)}</span>
-							{#if settings.hasCompare}<DeltaBadge from={stateRevenuePrev} to={stateRevenue} />{/if}
-						</td>
-					</tr>
+					{#if !meta.noRevenueStatement}<tr>
+							<th scope="row" class="py-1.5 pr-2 text-left align-top font-normal">
+								<span class="block font-semibold">State tax and fee revenue</span>
+								<span class="block text-xs text-base-content/75"
+									>General Fund and special fund revenue</span
+								>
+							</th>
+							<td class="py-1.5 text-right align-top whitespace-nowrap tabular-nums">
+								<span class="block font-semibold">{money(stateRevenue)}</span>
+								{#if settings.hasCompare}<DeltaBadge
+										from={stateRevenuePrev}
+										to={stateRevenue}
+									/>{/if}
+							</td>
+						</tr>{/if}
 				</tbody>
 			</table>
 			{#if revenueSources.length}
@@ -473,15 +477,17 @@
 					<SourceChip sources={revenueSources} fy={ds.fy} pit={ds.pit} product="revenues" />
 				</p>
 			{/if}
-			<p class="mt-2 border-t border-base-content/15 pt-2 text-xs text-base-content/85">
-				Revenue doesn’t have to match spending: federal funds, borrowed bond money and savings from
-				earlier years also pay for it.
-				<a
-					class="inline-flex items-center gap-1 text-primary"
-					href="{routes.reconciliation(ds.fy, ds.pit)}#totals"
-					>See why the totals don’t match {@render arrow()}</a
+			{#if !meta.noRevenueStatement}<p
+					class="mt-2 border-t border-base-content/15 pt-2 text-xs text-base-content/85"
 				>
-			</p>
+					Revenue doesn’t have to match spending: federal funds, borrowed bond money and savings
+					from earlier years also pay for it.
+					<a
+						class="inline-flex items-center gap-1 text-primary"
+						href="{routes.reconciliation(ds.fy, ds.pit)}#totals"
+						>See why the totals don’t match {@render arrow()}</a
+					>
+				</p>{/if}
 		</section>
 	</aside>
 </div>
@@ -546,7 +552,9 @@
 			<h2 class="mb-3 flex min-h-11 items-center text-2xl font-bold tracking-tight">
 				Where it comes from
 			</h2>
-			{#if rev === undefined}
+			{#if meta.noRevenueStatement}
+				<NoRevenueNote {ds} />
+			{:else if rev === undefined}
 				{@render loadingDots()}
 			{:else if !rev}
 				<p class="text-base-content/80">Revenue data is not available for this publication.</p>

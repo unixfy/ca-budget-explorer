@@ -157,7 +157,8 @@
 <PageTab label="Search" />
 <h1 class="mt-3 font-sans text-4xl font-bold tracking-tight sm:text-5xl">Search the budget</h1>
 <p class="mt-2 max-w-[65ch] text-base-content/80">
-	Every agency, department, program, fund and revenue source, with its amount and the page it’s on.
+	Every agency, department, program, fund{ds.meta.noRevenueStatement ? '' : ' and revenue source'},
+	with its amount and the page it’s on.
 </p>
 
 <form onsubmit={submit} class="mt-5 flex max-w-2xl gap-2" role="search">
