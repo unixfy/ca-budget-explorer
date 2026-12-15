@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, type ParseArgsConfig } from 'node:util';
+import { expectShape } from './format-drift.ts';
 
 export const EBUDGET_ORIGIN = 'https://ebudget.ca.gov';
 
@@ -170,6 +171,13 @@ export class EBudget {
 			this.log(`api prefix for ${this.fiscalYear}/${this.pointInTime}: ${this.prefix}`);
 		}
 		this.appInfo = await this.api<AppInfo>('appInfo');
+		expectShape(this.apiUrl('appInfo'), this.appInfo, {
+			previousYear: 'string',
+			currentYear: 'string',
+			budgetYear: 'string',
+			publication: 'string',
+			publicationDate: 'string'
+		});
 		return this;
 	}
 
@@ -240,6 +248,8 @@ export class EBudget {
 				return fs.readFileSync(file);
 			}
 			if (fs.existsSync(missFile)) throw new NotFoundError(url);
+			// replays and the determinism pass must use the archived inputs only
+			if (process.env.ETL_OFFLINE) throw new Error(`offline, and not in the raw cache: ${url}`);
 		}
 		return this.limiter.run(async () => {
 			let lastErr: unknown;

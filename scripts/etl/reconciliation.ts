@@ -29,6 +29,7 @@ import {
 	type PointInTime
 } from './lib/ebudget.ts';
 import { readRows, parseAmount, splitRow, type Row } from './lib/rev-pdf.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
 import type { SourceHelpers } from './lib/recon-explained.ts';
 import { loadYear } from './years/index.ts';
 import {
@@ -106,7 +107,10 @@ function parseSchedule1(rows: Row[]): Record<string, S1Year> {
 			r.toks.some((t) => /^General Fund$/i.test(t.s)) &&
 			r.toks.some((t) => /Special Funds/i.test(t.s))
 	);
-	if (!hdr) throw new Error('schedule 1: header row not found');
+	if (!hdr)
+		throw new FormatDriftError(
+			'BS_SCH1.pdf: expected a column header row with "General Fund" and "Special Funds", found none'
+		);
 	const cols = hdr.toks
 		.filter((t) => /General Fund|Special Funds|Expenditures|Totals/i.test(t.s))
 		.map((t) => ({ s: t.s, c: (t.x + t.r) / 2 }));
@@ -326,7 +330,10 @@ async function main() {
 	const s10 = parseSchedule10(await pdfRows(schedUrl(10)), warn);
 	const s1y = (y: YearKey) => {
 		const v = s1[Y[y]];
-		if (!v) throw new Error(`schedule 1: no block for ${Y[y]}`);
+		if (!v)
+			throw new FormatDriftError(
+				`BS_SCH1.pdf: expected a block for ${Y[y]}, found [${Object.keys(s1).join(', ')}]`
+			);
 		return v;
 	};
 	const fund = (code: string): S10Fund | undefined => s10.funds.find((x) => x.code === code);
@@ -579,6 +586,7 @@ async function main() {
 			docs[p.pointInTime] = d;
 			log(`  narrative ${p.pointInTime}: ${d.paras.length} paragraphs`);
 		} catch (e) {
+			if (e instanceof FormatDriftError) throw e;
 			warn(`${p.name}: ${(e as Error).message}`);
 		}
 	}
@@ -896,6 +904,7 @@ async function main() {
 				});
 			else warn("Governor's Budget Schedule 1 not available");
 		} catch (e) {
+			if (e instanceof FormatDriftError) throw e;
 			warn(`Governor's Budget Schedule 1: ${(e as Error).message}`);
 		}
 	}

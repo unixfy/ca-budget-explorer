@@ -26,6 +26,7 @@ import {
 	toEbudgetCode,
 	type PointInTime
 } from './lib/ebudget.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
 import { sql, store, type Store } from './lib/store.ts';
 import { toManifest } from '../../src/lib/data/manifest.ts';
 
@@ -214,6 +215,8 @@ function tree(dir: string, filter: (rel: string) => boolean = () => true) {
 	return { files, hash };
 }
 
+const tmpFile = (name: string) => (fs.mkdirSync(WORK, { recursive: true }), path.join(WORK, name));
+
 /** Everything that decides the output besides the raw downloads. */
 function codeHash() {
 	const ts = (rel: string) => rel.endsWith('.ts');
@@ -224,28 +227,41 @@ function codeHash() {
 	);
 }
 
+/** Run every step; without `refresh` they may only read the raw cache (ETL_OFFLINE). */
 function runSteps(fy: string, pit: string, out: string, refresh: boolean) {
+	const driftFile = path.resolve(tmpFile('format-drift.txt'));
 	for (const [step, raw, fetches] of STEPS) {
 		console.log(`\n── ${step} ${fy}/${pit}${refresh ? ' (refresh)' : ''} → ${out}`);
-		execFileSync(
-			process.execPath,
-			[
-				`scripts/etl/${step}.ts`,
-				'--fiscal-year',
-				fy,
-				'--point-in-time',
-				pit,
-				'--out',
-				out,
-				...(raw ? ['--raw', RAW] : []),
-				...(refresh && fetches ? ['--refresh'] : [])
-			],
-			{ stdio: 'inherit' }
-		);
+		fs.rmSync(driftFile, { force: true });
+		try {
+			execFileSync(
+				process.execPath,
+				[
+					`scripts/etl/${step}.ts`,
+					'--fiscal-year',
+					fy,
+					'--point-in-time',
+					pit,
+					'--out',
+					out,
+					...(raw ? ['--raw', RAW] : []),
+					...(refresh && fetches ? ['--refresh'] : [])
+				],
+				{
+					stdio: 'inherit',
+					env: {
+						...process.env,
+						FORMAT_DRIFT_FILE: driftFile,
+						...(refresh ? {} : { ETL_OFFLINE: '1' })
+					}
+				}
+			);
+		} catch (e) {
+			if (!fs.existsSync(driftFile)) throw e;
+			throw new FormatDriftError(`${step}: ${fs.readFileSync(driftFile, 'utf8')}`);
+		}
 	}
 }
-
-const tmpFile = (name: string) => (fs.mkdirSync(WORK, { recursive: true }), path.join(WORK, name));
 
 // ───────────────────────────── run bookkeeping ─────────────────────────────
 
@@ -703,14 +719,25 @@ async function alerts(s: Store, unsupported: string[] = []) {
 
 async function scheduled(s: Store, all: boolean) {
 	const failed: string[] = [];
+	const drifted: string[] = [];
 	const { todo, unsupported } = await probe(s, all);
 	for (const [fy, pit] of todo)
 		try {
 			await build(s, fy, pit, {});
 		} catch (e) {
 			console.error(`${fy}/${pit}: build failed:`, e);
-			failed.push(`- ${fy}/${pit}: ${(e as Error).message}`);
+			(e instanceof FormatDriftError ? drifted : failed).push(
+				`- ${fy}/${pit}: ${(e as Error).message}`
+			);
 		}
+	if (drifted.length)
+		await ensureIssue(
+			'pipeline:format-drift',
+			'Data pipeline: a source changed format',
+			`A source no longer looks the way the parsers expect, so the build stopped instead of guessing (the site keeps the previous version):\n\n${drifted.join('\n')}\n\n` +
+				`Open the named file, compare it with the expectation, update the parser (or the check) in \`scripts/etl/\`, and re-run the build.\n\n${LOG_URL ?? ''}`
+		);
+	else if (todo.length) await closeIssue('pipeline:format-drift');
 	if (failed.length)
 		await ensureIssue(
 			'pipeline:build-failed',
@@ -744,7 +771,7 @@ async function scheduled(s: Store, all: boolean) {
 
 // ───────────────────────────── CLI ─────────────────────────────
 
-const USAGE = `usage: node scripts/etl/run.ts <build|promote|probe|scheduled|prune|pull> [--local|--remote]
+const USAGE = `usage: node scripts/etl/run.ts <build|promote|probe|scheduled|prune|pull|replay> [--local|--remote]
   [--fiscal-year 2026-27 --point-in-time ${POINTS_IN_TIME.join('|')}] [--force] [--stage] [--version HASH] [--dry-run] [--all] [--staged FY/PIT]`;
 
 async function main() {

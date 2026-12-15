@@ -59,6 +59,7 @@ import {
 	type PdfCatLine,
 	type PdfFcs
 } from './lib/exp-pdf.ts';
+import { expectShape, FormatDriftError } from './lib/format-drift.ts';
 import type {
 	BudgetNode,
 	DatasetMeta,
@@ -378,7 +379,32 @@ if (PIT === 'may-revision') {
 			revisedDept.set(r.orgCd, r);
 	});
 }
+// shapes of the API answers every step relies on: a renamed field would read as zero, not fail
+const STAT = { orgCd: 'string', legalTitl: 'string', displayOnWebFlg: 'string' } as const;
+const STAT_AMT = {
+	stateBudgetYearDols: 'number',
+	generalFundTotal: 'number',
+	specialFundTotal: 'number',
+	bondFundTotal: 'number'
+} as const;
+const RWA = {
+	fundCd: 'string',
+	pyTotDols: 'number',
+	cyTotDols: 'number',
+	byTotDols: 'number'
+} as const;
+if (!agencies.length)
+	throw new FormatDriftError(`${eb.apiUrl('statistics')}: expected agency rows, found none`);
+expectShape(eb.apiUrl('statistics'), agencies, STAT);
+for (const [c, rows] of deptStats)
+	expectShape(eb.apiUrl(`statistics/${c}`), rows, { ...STAT, ...STAT_AMT });
 const fundIndex = await eb.api<FundIndexRow[]>('fcsCntl/fundIndex', []);
+expectShape(eb.apiUrl('fcsCntl/fundIndex'), fundIndex, {
+	fundCd: 'string',
+	fundLglTitl: 'string',
+	orgCd: 'string',
+	orgAgencyCd: 'string'
+});
 for (const f of fundIndex) fundNames.set(f.fundCd, f.fundLglTitl);
 const sankey = await eb.api<{
 	revenueTotal?: number;
@@ -419,6 +445,18 @@ const raws: DeptRaw[] = await mapLimit(jobs, CONC, async (job) => {
 		eb.api<DeptRaw['proj']>(`orgProject/${c}`, null),
 		eb.api<Record<string, unknown> | null>(`orgStoryCntl/${c}`, null)
 	]);
+	if (org) expectShape(eb.apiUrl(`org/${c}`), org, { orgCd: 'string', orgAgencyCd: 'string' });
+	if (prog) {
+		expectShape(eb.apiUrl(`orgProgram/${c}`), prog, { totals: 'array', lines: 'array' });
+		expectShape(eb.apiUrl(`orgProgram/${c}`), prog.lines, {
+			programTitl: 'string',
+			pyDols: 'number',
+			cyDols: 'number',
+			byDols: 'number'
+		});
+	}
+	expectShape(eb.apiUrl(`rwaCntl/support/${c}`), rwaSupport ?? [], RWA);
+	expectShape(eb.apiUrl(`rwaCntl/capOutlay/${c}`), rwaCo ?? [], RWA);
 	return {
 		job,
 		org,
@@ -465,6 +503,16 @@ if (USE_PDF) {
 	});
 	// PDF messages arrive in download-completion order; sort them (they start with the org code)
 	validation.push(...validation.splice(w0).sort());
+	// sections are found by title and position: if none is found anywhere, the layout changed
+	const parsed = raws.filter((r) => r.pdf);
+	for (const [what, key] of [
+		['DETAILED EXPENDITURES BY PROGRAM', 'programs'],
+		['DETAIL OF APPROPRIATIONS AND ADJUSTMENTS', 'appropriations']
+	] as const)
+		if (parsed.length && !parsed.some((r) => r.pdf![key]))
+			throw new FormatDriftError(
+				`department PDFs (${parsed.length}, e.g. ${parsed[0].pdfUrl}): expected "${what}" sections, found none (first PDF's sections: ${parsed[0].pdf!.sectionTitles.join('; ') || 'none'})`
+			);
 	log('PDFs done', eb.stats);
 }
 
