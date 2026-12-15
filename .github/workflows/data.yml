@@ -53,6 +53,9 @@ jobs:
         with:
           node-version: '26' # runs the .ts scripts directly (type stripping, import.meta.main)
           cache: npm
+      - name: check secret
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set. Create it (README → Operations → One-time setup) and run: gh secret set CLOUDFLARE_API_TOKEN"; exit 1; }
       - run: npm ci
       - run: npx wrangler d1 migrations apply cabudget-meta --remote
       # scheduled workflows are disabled after 60 days without repo activity; this re-enables it

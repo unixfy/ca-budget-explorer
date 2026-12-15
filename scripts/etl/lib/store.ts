@@ -29,12 +29,26 @@ export function sql(
 	return strings[0] + vals.map((v, i) => lit(v) + strings[i + 1]).join('');
 }
 
+const NOT_FOUND = /not found|does not exist|NoSuchKey|10007/i;
+const errText = (e: unknown) => {
+	const err = e as { stderr?: string; stdout?: string; message?: string };
+	return `${err.stderr}${err.stdout}${err.message}`;
+};
+
+/** One wrangler call; network blips are retried (3 tries), a missing object is not. */
 async function wrangler(args: string[]): Promise<string> {
-	const { stdout } = await exec('npx', ['wrangler', ...args], {
-		maxBuffer: 256 * 1024 * 1024,
-		env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }
-	});
-	return stdout;
+	for (let attempt = 1; ; attempt++) {
+		try {
+			const { stdout } = await exec('npx', ['wrangler', ...args], {
+				maxBuffer: 256 * 1024 * 1024,
+				env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }
+			});
+			return stdout;
+		} catch (e) {
+			if (attempt === 3 || NOT_FOUND.test(errText(e))) throw e;
+			await new Promise((r) => setTimeout(r, 2000 * 4 ** (attempt - 1)));
+		}
+	}
 }
 
 export function store(mode: Mode) {
@@ -67,13 +81,7 @@ export function store(mode: Mode) {
 				await wrangler(['r2', 'object', 'get', `${BUCKET}/${key}`, m, '--file', file]);
 				return true;
 			} catch (e) {
-				const err = e as { stderr?: string; stdout?: string; message: string };
-				if (
-					/not found|does not exist|NoSuchKey|10007/i.test(
-						`${err.stderr}${err.stdout}${err.message}`
-					)
-				)
-					return false;
+				if (NOT_FOUND.test(errText(e))) return false;
 				throw e;
 			}
 		},

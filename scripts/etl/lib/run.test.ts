@@ -101,3 +101,15 @@ test('overdue and prep alerts', () => {
 	assert.equal(prepFiscalYear(now, new Set(['2027-28/governors-budget'])), null);
 	assert.equal(prepFiscalYear(new Date('2026-11-30T00:00:00Z'), all), null);
 });
+
+test('publishStatus: review first-of-year, explicit stage, and new datasets that do not tie', async () => {
+	const { publishStatus } = await import('../run.ts');
+	const base = { fiscalYearLive: true, datasetLive: true, differs: 0 };
+	assert.equal(publishStatus(base), 'live');
+	assert.equal(publishStatus({ ...base, stage: true }), 'staged');
+	assert.equal(publishStatus({ ...base, fiscalYearLive: false, datasetLive: false }), 'staged');
+	assert.equal(publishStatus({ ...base, datasetLive: false, differs: 2 }), 'staged');
+	assert.equal(publishStatus({ ...base, datasetLive: false }), 'live');
+	// an existing dataset is guarded by the regression gate instead
+	assert.equal(publishStatus({ ...base, differs: 2 }), 'live');
+});

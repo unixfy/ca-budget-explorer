@@ -144,6 +144,21 @@ export function prunePlan(runs: RunRow[], datasets: DatasetRow[], now: Date) {
 	return { deleteOutputs, deleteInputs, unsafe };
 }
 
+/**
+ * Where a finished build goes. A person reviews it (staged) when asked to, when it is the first
+ * dataset of its fiscal year, or when it is a new dataset with checks that don't tie: a publication
+ * still being uploaded to ebudget shows up as missing files that make totals differ.
+ */
+export function publishStatus(o: {
+	stage?: boolean;
+	fiscalYearLive: boolean;
+	datasetLive: boolean;
+	differs: number;
+}): 'live' | 'staged' {
+	if (o.stage || !o.fiscalYearLive) return 'staged';
+	return !o.datasetLive && o.differs > 0 ? 'staged' : 'live';
+}
+
 /** Publication deadlines (+7 days grace) in the past year whose dataset is still missing. */
 export function overdue(now: Date, have: Set<string>): string[] {
 	const out: string[] = [];
@@ -342,10 +357,16 @@ async function build(
 				publication: string;
 			}
 		).publication;
-		const fyLive = await s.d1(
-			sql`SELECT 1 FROM datasets WHERE fiscal_year = ${fy} AND status = 'live' LIMIT 1`
+		const live = await s.d1<{ point_in_time: string }>(
+			sql`SELECT point_in_time FROM datasets WHERE fiscal_year = ${fy} AND status = 'live'`
 		);
-		const status = opts.stage || !fyLive.length ? 'staged' : 'live';
+		const differs = recon.checks.length - pass;
+		const status = publishStatus({
+			stage: opts.stage,
+			fiscalYearLive: live.length > 0,
+			datasetLive: live.some((r) => r.point_in_time === pit),
+			differs
+		});
 		await s.d1(
 			upsertDataset(fy, pit, status, outputHash, publication) +
 				(status === 'live'
@@ -361,7 +382,11 @@ async function build(
 			await ensureIssue(
 				'pipeline:staged-review',
 				'Data pipeline: staged dataset needs review',
-				`**${fy}/${pit}** (${publication}) was built and staged as \`${outputHash}\`, not published.\n\n` +
+				`**${fy}/${pit}** (${publication}) was built and staged as \`${outputHash}\`, not published` +
+					(differs
+						? ` (${differs} reconciliation checks differ: the publication may still be uploading)`
+						: '') +
+					`.\n\n` +
 					`Review it locally:\n\n    npm run data:pull -- --staged ${fy}/${pit}\n    npm run dev\n\n` +
 					`Then publish it:\n\n    gh workflow run data.yml -f command=promote -f fiscal_year=${fy} -f point_in_time=${pit}\n\n${LOG_URL ?? ''}`
 			);
@@ -631,8 +656,10 @@ async function scheduled(s: Store, all: boolean) {
 		await prune(s, false).catch(
 			(e) => (console.error(e), failed.push(`- prune: ${(e as Error).message}`))
 		);
+	// a run killed mid-upload (timeout, cancel) never marks itself failed
 	await s.d1(
-		sql`DELETE FROM runs WHERE outcome IN ('heartbeat', 'noop') AND started_at < ${new Date(Date.now() - 90 * DAY).toISOString()}`
+		sql`UPDATE runs SET outcome = 'failed', finished_at = ${now()} WHERE outcome = 'uploading' AND started_at < ${new Date(Date.now() - DAY).toISOString()};
+			DELETE FROM runs WHERE outcome IN ('heartbeat', 'noop') AND started_at < ${new Date(Date.now() - 90 * DAY).toISOString()}`
 	);
 	await alerts(s).catch((e) => (console.error('alerts failed:', e), failed.push('- alerts')));
 	if (failed.length) process.exitCode = 1;
