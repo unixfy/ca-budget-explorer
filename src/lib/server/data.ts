@@ -4,7 +4,8 @@
  * Bodies are streamed, never parsed: the Workers free plan allows 10 ms CPU per request.
  */
 import { env } from 'cloudflare:workers';
-import type { Manifest, PointInTime } from '#lib/data/schema.ts';
+import { toManifest } from '#lib/data/manifest.ts';
+import type { PointInTime } from '#lib/data/schema.ts';
 
 type Row = {
 	fiscal_year: string;
@@ -14,8 +15,6 @@ type Row = {
 };
 
 const CACHE = 'public, max-age=300';
-// default dataset: newest fiscal year, then latest publication within it
-const ORDER: PointInTime[] = ['governors-budget', 'may-revision', 'enacted'];
 
 // One D1 query per isolate per minute.
 let live: { at: number; rows: Promise<Row[]> } | undefined;
@@ -50,19 +49,7 @@ export async function readData(path: string): Promise<Response> {
 
 	if (path === 'manifest.json') {
 		if (!rows.length) return fromAssets(path);
-		const rank = (r: Row) => r.fiscal_year + ORDER.indexOf(r.point_in_time); // "2026-272"
-		const best = rows.reduce((a, b) => (rank(b) > rank(a) ? b : a));
-		const manifest: Manifest = {
-			defaultYear: best.fiscal_year,
-			defaultPointInTime: best.point_in_time,
-			datasets: rows.map((r) => ({
-				fiscalYear: r.fiscal_year,
-				pointInTime: r.point_in_time,
-				publication: r.publication,
-				path: `${r.fiscal_year}/${r.point_in_time}`
-			}))
-		};
-		return Response.json(manifest, { headers: { 'Cache-Control': CACHE } });
+		return Response.json(toManifest(rows), { headers: { 'Cache-Control': CACHE } });
 	}
 
 	const [fy, pit, ...rest] = path.split('/');

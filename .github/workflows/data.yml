@@ -54,7 +54,7 @@ jobs:
           node-version: '26' # runs the .ts scripts directly (type stripping, import.meta.main)
           cache: npm
       - run: npm ci
-      - run: npx --yes wrangler d1 migrations apply cabudget-meta --remote
+      - run: npx wrangler d1 migrations apply cabudget-meta --remote
       # scheduled workflows are disabled after 60 days without repo activity; this re-enables it
       - run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/data.yml/enable
       - name: run pipeline

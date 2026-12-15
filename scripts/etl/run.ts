@@ -21,6 +21,7 @@ import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { EBudget, POINTS_IN_TIME, mapLimit, type PointInTime } from './lib/ebudget.ts';
 import { sql, store, type Store } from './lib/store.ts';
+import { toManifest } from '../../src/lib/data/manifest.ts';
 
 // Each step's download flags: patch-meta downloads nothing; sources-catalog only reads the raw cache.
 const STEPS: [step: string, raw: boolean, refresh: boolean][] = [
@@ -216,12 +217,6 @@ function runSteps(fy: string, pit: string, out: string, refresh: boolean) {
 }
 
 const tmpFile = (name: string) => (fs.mkdirSync(WORK, { recursive: true }), path.join(WORK, name));
-const contentType = (f: string) =>
-	f.endsWith('.json')
-		? 'application/json'
-		: f.endsWith('.tar.gz')
-			? 'application/gzip'
-			: 'application/octet-stream';
 
 // ───────────────────────────── run bookkeeping ─────────────────────────────
 
@@ -324,7 +319,7 @@ async function build(
 		await s.r2Put(`${base}/_files.json`, list, 'application/json');
 		let done = 0;
 		await mapLimit([...a.files.keys()], s.parallel, async (rel) => {
-			await s.r2Put(`${base}/${rel}`, path.join(out1, fy, pit, rel), contentType(rel));
+			await s.r2Put(`${base}/${rel}`, path.join(out1, fy, pit, rel), 'application/json');
 			if (++done % 50 === 0) console.log(`  uploaded ${done}/${a.files.size}`);
 		});
 		const tarball = tmpFile('raw.tar.gz');
@@ -503,20 +498,10 @@ async function pull(s: Store, staged?: string) {
 			`${d.fiscal_year}/${d.point_in_time}: ${d.status} ${d.version_hash}, ${files.length} files → ${dir}`
 		);
 	}
-	const rank = (d: DatasetRow) =>
-		d.fiscal_year + POINTS_IN_TIME.indexOf(d.point_in_time as PointInTime);
-	const best = rows.reduce((a, b) => (rank(b) > rank(a) ? b : a));
-	const manifest = {
-		defaultYear: best.fiscal_year,
-		defaultPointInTime: best.point_in_time,
-		datasets: rows.map((d) => ({
-			fiscalYear: d.fiscal_year,
-			pointInTime: d.point_in_time,
-			publication: d.publication,
-			path: `${d.fiscal_year}/${d.point_in_time}`
-		}))
-	};
-	fs.writeFileSync('static/data/manifest.json', JSON.stringify(manifest, null, '\t') + '\n');
+	fs.writeFileSync(
+		'static/data/manifest.json',
+		JSON.stringify(toManifest(rows), null, '\t') + '\n'
+	);
 }
 
 // ───────────────────────────── alerts (GitHub issues) ─────────────────────────────
