@@ -267,7 +267,7 @@ function runSteps(fy: string, pit: string, out: string, refresh: boolean) {
 			);
 		} catch (e) {
 			if (!fs.existsSync(driftFile)) throw e;
-			throw new FormatDriftError(`${step}: ${fs.readFileSync(driftFile, 'utf8')}`);
+			throw new FormatDriftError(`format drift in ${step}: ${fs.readFileSync(driftFile, 'utf8')}`);
 		}
 	}
 }
