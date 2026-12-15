@@ -59,7 +59,8 @@ funds; those double-count, so the explorer reports them separately and never add
 
 `.github/workflows/data.yml` runs `scripts/etl/run.ts scheduled` every day at 14:00 UTC:
 
-- **Daily:** looks for newly published datasets (current and next fiscal year) and builds them.
+- **Daily:** looks for newly published datasets (current and next fiscal year) and builds them,
+  and rebuilds staged ones (a no-op when nothing upstream changed).
 - **Sundays:** also rebuilds every live dataset (a no-op when nothing upstream changed) and prunes
   old versions from R2 (keeps the live one, the 3 before it, and recent staged builds).
 - **Every build:** downloads everything fresh, builds twice and requires byte-identical output,
