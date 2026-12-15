@@ -1,7 +1,7 @@
 /**
  * Reconciliation ETL: how revenues, spending, transfers and reserves fit together.
  *
- *   node scripts/etl/reconciliation.ts --fy 2026-27 --pit e [--refresh] [--out static/data]
+ *   node scripts/etl/reconciliation.ts --fiscal-year 2026-27 --point-in-time enacted [--refresh] [--out static/data]
  *
  * Official sources only (ebudget.ca.gov, which hosts DOF's Budget Summary):
  *   - Schedule 1  "General Budget Summary"           -> General Fund bridge + reserves
@@ -14,13 +14,20 @@
  *   - Budget Summary "Summary Charts" (images; a few figures are transcribed, flagged)
  *   - ebudget `statistics` API -> official "all funds" total
  *
- * Output: static/data/{fy}/{pit}/reconciliation.json (see src/lib/data/reconciliation.ts).
- * Raw downloads are cached under data-raw/{fy}/{pit}/ (shared with the other ETLs).
+ * Output: static/data/{fiscalYear}/{pointInTime}/reconciliation.json (see src/lib/data/reconciliation.ts).
+ * Raw downloads are cached under data-raw/{fiscalYear}/{pointInTime}/ (shared with the other ETLs).
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
-import { EBudget, EBUDGET_ORIGIN as EBUDGET } from './lib/ebudget.ts';
+import {
+	EBudget,
+	EBUDGET_ORIGIN as EBUDGET,
+	parseEtlArgs,
+	publishedAt,
+	toEbudgetCode,
+	writeFileAtomic,
+	type PointInTime
+} from './lib/ebudget.ts';
 import { readRows, parseAmount, splitRow, type Row } from './lib/rev-pdf.ts';
 import { departmentDifferences, type SourceHelpers } from './lib/recon-explained.ts';
 import {
@@ -47,17 +54,13 @@ import type {
 	YearKey
 } from '../../src/lib/data/reconciliation.ts';
 
-const { values: args } = parseArgs({
-	options: {
-		fy: { type: 'string', default: '2026-27' },
-		pit: { type: 'string', default: 'e' },
-		out: { type: 'string', default: 'static/data' },
-		raw: { type: 'string', default: 'data-raw' },
-		refresh: { type: 'boolean', default: false }
-	}
+const args = parseEtlArgs({
+	out: { type: 'string', default: 'static/data' },
+	raw: { type: 'string', default: 'data-raw' },
+	refresh: { type: 'boolean', default: false }
 });
-const FY = args.fy!;
-const PIT = args.pit! as 'p' | 'm' | 'e';
+const FY = args.fiscalYear;
+const PIT = args.pointInTime;
 const YK: YearKey[] = ['py', 'cy', 'by'];
 
 const warnings: string[] = [];
@@ -274,18 +277,18 @@ const readJSON = <T>(p: string): T | null => {
 const CHART_TRANSCRIPTIONS: Record<
 	string,
 	{
-		e?: {
+		enacted?: {
 			page: number;
 			gfSummary: Record<'cy' | 'by', Record<string, number>>;
 			revenueSourcesPage: number;
 			gfRevenueSubtotal: Record<'cy' | 'by', number>;
 			bsaTransfer: Record<'cy' | 'by', number>;
 		};
-		m?: { page: number; by: Record<string, number> };
+		'may-revision'?: { page: number; by: Record<string, number> };
 	}
 > = {
 	'2026-27': {
-		e: {
+		enacted: {
 			page: 2,
 			gfSummary: {
 				cy: {
@@ -319,7 +322,7 @@ const CHART_TRANSCRIPTIONS: Record<
 			gfRevenueSubtotal: { cy: 238717, by: 230328 },
 			bsaTransfer: { cy: 7100, by: -3574 }
 		},
-		m: {
+		'may-revision': {
 			page: 2,
 			by: {
 				begin: 56190,
@@ -341,8 +344,8 @@ const CHART_TRANSCRIPTIONS: Record<
 async function main() {
 	log(`reconciliation ETL ${FY}/${PIT}`);
 	const f = await new EBudget({
-		fy: FY,
-		pit: PIT,
+		fiscalYear: FY,
+		pointInTime: PIT,
 		rawRoot: args.raw,
 		refresh: args.refresh
 	}).init();
@@ -432,7 +435,7 @@ async function main() {
 	})();
 
 	// ---- Summary Charts transcription (Prop 98 split)
-	const chartE = PIT === 'e' ? CHART_TRANSCRIPTIONS[FY]?.e : undefined;
+	const chartE = PIT === 'enacted' ? CHART_TRANSCRIPTIONS[FY]?.enacted : undefined;
 	const chartSrc = (page: number): SourceRef => ({ ...SRC.charts, page });
 
 	// ---- General Fund bridge
@@ -600,27 +603,27 @@ async function main() {
 			{
 				label:
 					'ebudget.ca.gov budget detail — expenditures by fund (reimbursements, nongovernmental cost funds)',
-				url: `${EBUDGET}/budget/${PIT}/${FY}/BudgetDetail`
+				url: `${EBUDGET}/budget/${toEbudgetCode(PIT)}/${FY}/BudgetDetail`
 			}
 		]
 	};
 
 	// ---- narrative chapters (Introduction of each publication of this budget year)
 	type Chapter = { fileName: string; title: string };
-	const docs: Record<string, Doc> = {};
-	const pubs: { pit: 'p' | 'm' | 'e'; name: string }[] = [
-		{ pit: 'p', name: "Governor's Budget Summary" },
-		{ pit: 'm', name: 'May Revision' },
-		{ pit: 'e', name: 'Enacted Budget Summary' }
+	const docs: Partial<Record<PointInTime, Doc>> = {};
+	const pubs: { pointInTime: PointInTime; name: string }[] = [
+		{ pointInTime: 'governors-budget', name: "Governor's Budget Summary" },
+		{ pointInTime: 'may-revision', name: 'May Revision' },
+		{ pointInTime: 'enacted', name: 'Enacted Budget Summary' }
 	];
-	const fetchers: Partial<Record<'p' | 'm' | 'e', EBudget>> = { [PIT]: f };
+	const fetchers: Partial<Record<PointInTime, EBudget>> = { [PIT]: f };
 	for (const p of pubs) {
-		if (p.pit === 'm' && PIT === 'p') continue; // later publications don't exist yet
-		if (p.pit === 'e' && PIT !== 'e') continue;
+		if (p.pointInTime === 'may-revision' && PIT === 'governors-budget') continue; // later publications don't exist yet
+		if (p.pointInTime === 'enacted' && PIT !== 'enacted') continue;
 		try {
-			const pf = (fetchers[p.pit] ??= await new EBudget({
-				fy: FY,
-				pit: p.pit,
+			const pf = (fetchers[p.pointInTime] ??= await new EBudget({
+				fiscalYear: FY,
+				pointInTime: p.pointInTime,
 				rawRoot: args.raw,
 				refresh: args.refresh
 			}).init());
@@ -635,10 +638,11 @@ async function main() {
 				warn(`${p.name}: Introduction chapter not published (${url})`);
 				continue;
 			}
-			const d = new Doc(p.pit, `${p.name} ${FY} — Introduction`, url);
+			// the one-letter code is the quote-id prefix, like the hand-written ids ('e-sfeu', 'p-nonew')
+			const d = new Doc(toEbudgetCode(p.pointInTime), `${p.name} ${FY} — Introduction`, url);
 			d.paras = toParagraphs(await readRows(buf));
-			docs[p.pit] = d;
-			log(`  narrative ${p.pit}: ${d.paras.length} paragraphs`);
+			docs[p.pointInTime] = d;
+			log(`  narrative ${p.pointInTime}: ${d.paras.length} paragraphs`);
 		} catch (e) {
 			warn(`${p.name}: ${(e as Error).message}`);
 		}
@@ -661,7 +665,7 @@ async function main() {
 	};
 	/** Find `re` (group 1 = number, group 2 = unit) in a doc and record a fact. */
 	const fact = (
-		docId: string,
+		docId: PointInTime,
 		id: string,
 		label: string,
 		re: RegExp,
@@ -687,7 +691,7 @@ async function main() {
 		facts.push(nf);
 		return nf;
 	};
-	const quote = (docId: string, re: RegExp, id: string) => {
+	const quote = (docId: PointInTime, re: RegExp, id: string) => {
 		const d = docs[docId];
 		const hit = d?.find(re);
 		if (!d || !hit) {
@@ -700,56 +704,62 @@ async function main() {
 	const R = (s: string) => new RegExp(s.replace(/AMT/g, AMT), 'i');
 
 	// headline quotes
-	quote('e', /largely maintains the May Revision framework/i, 'e-framework');
-	quote('e', /possible in large part because of increased revenue/i, 'e-onetime');
-	quote('e', /measured\s+by maintaining a positive balance/i, 'e-balanced-def');
-	quote('e', /allows the state to set aside a portion/i, 'e-sha-why');
-	quote('p', /Budget does not include new significant spending proposals/i, 'p-nonew');
+	quote('enacted', /largely maintains the May Revision framework/i, 'e-framework');
+	quote('enacted', /possible in large part because of increased revenue/i, 'e-onetime');
+	quote('enacted', /measured\s+by maintaining a positive balance/i, 'e-balanced-def');
+	quote('enacted', /allows the state to set aside a portion/i, 'e-sha-why');
+	quote(
+		'governors-budget',
+		/Budget does not include new significant spending proposals/i,
+		'p-nonew'
+	);
 
 	// the problem
 	const fShort = fact(
-		'p',
+		'governors-budget',
 		'gb-shortfall',
 		'Shortfall projected in the Governor’s Budget',
 		R('projected shortfall of AMT'),
 		Y.by
 	);
 	const fOut = fact(
-		'p',
+		'governors-budget',
 		'gb-outyear-deficit',
 		'Deficit projected for the following year',
 		R('projects a deficit of roughly AMT in the (\\d{4}-\\d{2})')
 	);
 	if (fOut)
-		fOut.year = docs.p?.find(R('projects a deficit of roughly AMT in the (\\d{4}-\\d{2})'))?.m[3];
+		fOut.year = docs['governors-budget']?.find(
+			R('projects a deficit of roughly AMT in the (\\d{4}-\\d{2})')
+		)?.m[3];
 	fact(
-		'p',
+		'governors-budget',
 		'gb-revenue-up',
 		'General Fund revenue upgrade since the 2025 Budget Act (3-year window)',
 		R('higher by more than AMT over the budget window')
 	);
 	fact(
-		'm',
+		'may-revision',
 		'mr-bigthree',
 		'Big Three tax revenues above January forecast (3-year window)',
 		R('AMT higher than projected in January')
 	);
 	fact(
-		'm',
+		'may-revision',
 		'mr-spending-lower',
 		'General Fund spending below the Governor’s Budget estimate',
 		R('approximately AMT lower than estimated at the Governor'),
 		Y.by
 	);
 	fact(
-		'm',
+		'may-revision',
 		'mr-gb-shortfall',
 		'January shortfall (as restated in the May Revision)',
 		R('close a shortfall estimated at\\s+AMT'),
 		Y.by
 	);
 	fact(
-		'e',
+		'enacted',
 		'e-prior-savings',
 		'Ongoing savings from 2025 Budget Act reductions',
 		R('almost AMT in ongoing savings')
@@ -757,68 +767,68 @@ async function main() {
 
 	// reserves (narrative)
 	const fSfeu = fact(
-		'e',
+		'enacted',
 		'e-sfeu',
 		'Discretionary reserve (SFEU), budget year',
 		R('SFEU balances of AMT in \\d{4}-\\d{2}'),
 		Y.by
 	);
 	fact(
-		'e',
+		'enacted',
 		'e-sfeu-next',
 		'Discretionary reserve (SFEU), following year',
 		R('SFEU balances of \\$[\\d.,]+ \\w+ in \\d{4}-\\d{2} and AMT in (\\d{4}-\\d{2})')
 	);
 	const fSha = fact(
-		'e',
+		'enacted',
 		'e-sha',
 		'Transfer into the Surplus Holding Account',
 		R('transfer of AMT into the Projected Surplus'),
 		Y.by
 	);
 	const fBsaDep = fact(
-		'e',
+		'enacted',
 		'e-bsa-deposit',
 		'Deposit into the Rainy Day Fund (BSA)',
 		R('AMT deposit into the BSA'),
 		Y.by
 	);
 	fact(
-		'e',
+		'enacted',
 		'e-bsa-suspension',
 		'BSA “true-up” deposit suspended for the current year',
 		R('total suspension in \\d{4}-\\d{2} is AMT'),
 		Y.cy
 	);
 	const fWithdrawn = fact(
-		'e',
+		'enacted',
 		'e-bsa-withdrawn',
 		'Withdrawn from the BSA over the last two fiscal years',
 		R('withdrawn approximately AMT from\\s+the BSA')
 	);
 	const fBsaBal = fact(
-		'e',
+		'enacted',
 		'e-bsa-balance',
 		'BSA balance, budget year',
 		R('BSA\\s+balance in \\d{4}-\\d{2} is AMT'),
 		Y.by
 	);
 	const fPsssa = fact(
-		'e',
+		'enacted',
 		'e-psssa',
 		'Public School System Stabilization Account',
 		R('AMT in the Public School System Stabilization Account'),
 		Y.by
 	);
 	const fCombined = fact(
-		'e',
+		'enacted',
 		'e-combined',
 		'Combined reserves (BSA + SFEU + PSSSA)',
 		R('combined reserves in \\d{4}-\\d{2} to AMT'),
 		Y.by
 	);
 	const fSetAside = fact(
-		'e',
+		'enacted',
 		'e-set-aside',
 		'Set aside incl. the Surplus Holding Account',
 		R('sets aside approximately AMT'),
@@ -846,10 +856,10 @@ async function main() {
 	];
 	for (const [id, name, description] of SOL) {
 		const re = R(`${name}\\s*—\\s*AMT in total solutions in (\\d{4}-\\d{2})`);
-		const d = docs.m;
+		const d = docs['may-revision'];
 		const hit = d?.find(re);
 		if (!d || !hit) {
-			if (d) warn(`narrative m: solution category "${name}" not found`);
+			if (d) warn(`narrative may-revision: solution category "${name}" not found`);
 			continue;
 		}
 		const q = quoteFor(d, hit.para, hit.m.index, hit.m.index + hit.m[0].length);
@@ -881,10 +891,10 @@ async function main() {
 		return `${a}-${String((a + 1) % 100).padStart(2, '0')}`;
 	};
 	for (const [id, label, head] of MEAS) {
-		const d = docs.e;
+		const d = docs.enacted;
 		const para = d?.paras.find((p) => head.test(p.text));
 		if (!d || !para) {
-			if (d) warn(`narrative e: revenue measure "${label}" not found`);
+			if (d) warn(`narrative enacted: revenue measure "${label}" not found`);
 			continue;
 		}
 		// only the General Fund impact: text after "…revenue by", before local-revenue sentences
@@ -921,15 +931,19 @@ async function main() {
 
 	// ---- plan evolution (budget year, GF): Governor's Budget -> May Revision -> Enacted
 	const stages: PlanStage[] = [];
-	if (PIT === 'e' || PIT === 'm') {
+	if (PIT === 'enacted' || PIT === 'may-revision') {
 		try {
-			const pf = (fetchers.p ??= await new EBudget({ fy: FY, pit: 'p', rawRoot: args.raw }).init());
+			const pf = (fetchers['governors-budget'] ??= await new EBudget({
+				fiscalYear: FY,
+				pointInTime: 'governors-budget',
+				rawRoot: args.raw
+			}).init());
 			const url = pf.summaryPdfUrl('BS_SCH1.pdf');
 			const buf = await pf.pdf(url);
 			const b = buf ? parseSchedule1(await readRows(buf))[FY]?.gf : undefined;
 			if (b)
 				stages.push({
-					pit: 'p',
+					pointInTime: 'governors-budget',
 					label: "Governor's Budget",
 					date: pf.appInfo.publicationDate,
 					beginningBalance: b.begin,
@@ -950,12 +964,16 @@ async function main() {
 			warn(`Governor's Budget Schedule 1: ${(e as Error).message}`);
 		}
 	}
-	const mt = CHART_TRANSCRIPTIONS[FY]?.m;
-	if (PIT === 'e' && mt) {
-		const mf = (fetchers.m ??= await new EBudget({ fy: FY, pit: 'm', rawRoot: args.raw }).init());
+	const mt = CHART_TRANSCRIPTIONS[FY]?.['may-revision'];
+	if (PIT === 'enacted' && mt) {
+		const mf = (fetchers['may-revision'] ??= await new EBudget({
+			fiscalYear: FY,
+			pointInTime: 'may-revision',
+			rawRoot: args.raw
+		}).init());
 		const k = (n: number) => n * 1000;
 		stages.push({
-			pit: 'm',
+			pointInTime: 'may-revision',
 			label: 'May Revision',
 			date: mf.appInfo.publicationDate,
 			beginningBalance: k(mt.by.begin),
@@ -977,8 +995,13 @@ async function main() {
 	{
 		const b = s1y('by').gf;
 		stages.push({
-			pit: PIT,
-			label: PIT === 'e' ? 'Enacted Budget' : PIT === 'm' ? 'May Revision' : "Governor's Budget",
+			pointInTime: PIT,
+			label:
+				PIT === 'enacted'
+					? 'Enacted Budget'
+					: PIT === 'may-revision'
+						? 'May Revision'
+						: "Governor's Budget",
 			date: ai.publicationDate,
 			beginningBalance: b.begin,
 			revenuesAndTransfers: b.revenues,
@@ -992,10 +1015,10 @@ async function main() {
 		});
 	}
 	// keep one stage per publication, in order
-	const order = { p: 0, m: 1, e: 2 };
+	const order = { 'governors-budget': 0, 'may-revision': 1, enacted: 2 };
 	const planStages = stages
-		.filter((s, i) => stages.findIndex((x) => x.pit === s.pit) === i)
-		.sort((a, b) => order[a.pit] - order[b.pit]);
+		.filter((s, i) => stages.findIndex((x) => x.pointInTime === s.pointInTime) === i)
+		.sort((a, b) => order[a.pointInTime] - order[b.pointInTime]);
 
 	// ───────────────────────── checks ─────────────────────────
 	const checks: ReconCheck[] = [];
@@ -1329,7 +1352,7 @@ async function main() {
 			].filter((i) => i.amount !== 0 || i.label.startsWith(Y.py))
 		);
 	}
-	if (fShort && docs.m) {
+	if (fShort && docs['may-revision']) {
 		const mr = facts.find((x) => x.id === 'mr-gb-shortfall');
 		if (mr)
 			check(
@@ -1337,7 +1360,7 @@ async function main() {
 				'January shortfall: Governor’s Budget = as restated in May Revision',
 				fShort.amount,
 				mr.amount,
-				[docs.p!.src(), docs.m.src()],
+				[docs['governors-budget']!.src(), docs['may-revision'].src()],
 				0
 			);
 	}
@@ -1498,7 +1521,9 @@ async function main() {
 		tone: 'removes',
 		sources: [
 			SRC.s1,
-			...(revUp ? [docs.p!.src(quotes.find((q) => q.id === revUp.quoteId)?.source.page)] : [])
+			...(revUp
+				? [docs['governors-budget']!.src(quotes.find((q) => q.id === revUp.quoteId)?.source.page)]
+				: [])
 		]
 	});
 	add({
@@ -1555,18 +1580,18 @@ async function main() {
 	const shortfall = facts.find((x) => x.id === 'gb-shortfall');
 	const outyear = facts.find((x) => x.id === 'gb-outyear-deficit');
 	const summary =
-		shortfall && docs.e
+		shortfall && docs.enacted
 			? `In January the Governor’s Budget projected a ${shortfall.printed} shortfall for ${Y.by}${outyear ? ` and a deficit of roughly ${outyear.printed} in ${outyear.year ?? 'the following year'}` : ''}. Higher revenue at the May Revision plus new revenue, spending reductions and fund shifts balanced both years; the Enacted Budget keeps that framework, ends ${Y.by} with ${fmtB(by.sfeu)} in the SFEU and rebuilds the Rainy Day Fund to ${fmtB(s1y('by').gf.bsa)}.`
 			: `General Fund spending of ${fmtB(by.expenditures)} versus revenues and transfers of ${fmtB(by.revenuesAndTransfers)}; the difference is drawn from the fund balance.`;
 
 	const out: Reconciliation = {
 		fiscalYear: FY,
-		pit: PIT,
+		pointInTime: PIT,
 		publication: pub,
 		publicationDate: ai.publicationDate,
 		years: Y,
 		units: 'thousands',
-		generatedAt: new Date().toISOString(),
+		generatedAt: publishedAt(ai),
 		generalFund: { years: gfYears, sources: [SRC.s1, SRC.s8, SRC.s9, SRC.s10, SRC.charts] },
 		reserves: { accounts, combined, withHolding },
 		specialFunds,
@@ -1603,7 +1628,7 @@ async function main() {
 			'Figures marked “transcribed” come from Summary Charts printed as images and were keyed by hand (millions); each is cross-checked against Schedule 1 where both exist.',
 			'Transfers to the BSA, Safety Net Reserve and Surplus Holding Account are taken from those funds’ Schedule 10 rows (revenues = transfers in); “other transfers” is the remainder of Schedule 8 net transfers & loans.',
 			'Check status: “ties” = within tolerance; “explained” = the sources genuinely differ and documented, cited causes account for the whole difference; “differs” = unexplained.',
-			...(FY === '2026-27' && PIT === 'e'
+			...(FY === '2026-27' && PIT === 'enacted'
 				? [
 						'Explorer spending excludes fund 0201 Medical Providers Interim Payment Fund (Health Care Services; ebudget class “federal”): it is financed by General Fund / Federal Trust Fund loans and its expenditures are moved to the regular Budget Act items (Gov. Code 16531.1; DOF Manual of State Funds, fund 0201), and Schedule 9 does not count it. Where ebudget’s expenditures-by-fund API differs from a department’s printed Detail of Appropriations (2026-27 Enacted: 9889 PSSSA, 2025-26 −$3,370,962K in the API vs. −$3,870,962K printed, which matches Schedule 9), the explorer uses the printed figure.'
 					]
@@ -1613,11 +1638,7 @@ async function main() {
 		warnings
 	};
 	const outDir = path.join(args.out!, FY, PIT);
-	fs.mkdirSync(outDir, { recursive: true });
-	fs.writeFileSync(
-		path.join(outDir, 'reconciliation.json'),
-		JSON.stringify(out, null, '\t') + '\n'
-	);
+	writeFileAtomic(path.join(outDir, 'reconciliation.json'), JSON.stringify(out, null, '\t') + '\n');
 	// meta.json: replace this step's notes (prefixed "Reconciliation: ") so the explorer shows them
 	if (meta) {
 		const m = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { notes?: string[] };
@@ -1625,7 +1646,7 @@ async function main() {
 			...(m.notes ?? []).filter((n) => !n.startsWith('Reconciliation: ')),
 			...reconNotes.map((n) => `Reconciliation: ${n}`)
 		];
-		fs.writeFileSync(metaPath, JSON.stringify(m));
+		writeFileAtomic(metaPath, JSON.stringify(m));
 	}
 	for (const c of checks)
 		if (c.status !== 'ties')

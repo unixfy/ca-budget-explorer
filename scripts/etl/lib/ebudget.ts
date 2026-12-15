@@ -1,23 +1,81 @@
 /**
  * Shared fetch client for ebudget.ca.gov (JSON API + PDFs).
  *
- * - Every response is cached on disk under `data-raw/{fy}/{pit}/...` so re-runs are
+ * - Every response is cached on disk under `data-raw/{fiscalYear}/{pointInTime}/...` so re-runs are
  *   offline/deterministic. Pass `refresh: true` (or `--refresh`) to bypass the cache.
  * - Polite: at most `concurrency` (default 4, max 4) requests in flight, small delay
  *   between requests, retries with exponential backoff on network errors / 5xx / 429.
  *
  * URL layout (reverse-engineered from the ebudget Angular bundle):
- *   API base : https://ebudget.ca.gov/api/{prefix}/{pit}/{fy}/...
+ *   API base : https://ebudget.ca.gov/api/{prefix}/{code}/{fy}/...   (code = p|m|e, see toEbudgetCode)
  *              prefix = "budget" (2026-27+) or "publication" (2025-26 and earlier);
  *              resolved from https://ebudget.ca.gov/api/home/getLink.
- *   PDF root : https://ebudget.ca.gov/{fy}/pdf/{pit=="p" ? "" : publication + "/"}
+ *   PDF root : https://ebudget.ca.gov/{fy}/pdf/{code=="p" ? "" : publication + "/"}
  *              GovernorsBudget/{agencyCd}/{orgCd}.pdf   (department detail)
  *              BudgetSummary/...                         (summary schedules)
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseArgs, type ParseArgsConfig } from 'node:util';
 
 export const EBUDGET_ORIGIN = 'https://ebudget.ca.gov';
+
+export type PointInTime = 'governors-budget' | 'may-revision' | 'enacted';
+/** In publication order (January, May, June). */
+export const POINTS_IN_TIME: PointInTime[] = ['governors-budget', 'may-revision', 'enacted'];
+/** ebudget's one-letter publication code, used in its URLs and getLink keys. */
+export function toEbudgetCode(pit: PointInTime): 'p' | 'm' | 'e' {
+	return pit === 'governors-budget' ? 'p' : pit === 'may-revision' ? 'm' : 'e';
+}
+
+/**
+ * Parse an ETL script's CLI: `--fiscal-year <yyyy-yy> --point-in-time <...>` plus the script's own
+ * options. Exits 1 with usage on unknown options (e.g. the old --fy / --pit) or invalid values.
+ */
+export function parseEtlArgs<O extends NonNullable<ParseArgsConfig['options']>>(options: O) {
+	try {
+		const values: Record<string, unknown> = parseArgs({
+			options: {
+				'fiscal-year': { type: 'string', default: '2026-27' },
+				'point-in-time': { type: 'string', default: 'enacted' },
+				...options
+			}
+		}).values;
+		const fiscalYear = values['fiscal-year'] as string;
+		const pointInTime = values['point-in-time'] as PointInTime;
+		if (!/^\d{4}-\d{2}$/.test(fiscalYear)) throw new Error(`invalid --fiscal-year ${fiscalYear}`);
+		if (!POINTS_IN_TIME.includes(pointInTime))
+			throw new Error(`invalid --point-in-time ${pointInTime}`);
+		return { ...values, fiscalYear, pointInTime } as {
+			[K in keyof O]?: O[K]['type'] extends 'boolean' ? boolean : string;
+		} & { fiscalYear: string; pointInTime: PointInTime };
+	} catch (e) {
+		console.error(
+			`${(e as Error).message}\nusage: --fiscal-year <yyyy-yy> --point-in-time <${POINTS_IN_TIME.join('|')}> (--fy and --pit were renamed to these)`
+		);
+		process.exit(1);
+	}
+}
+
+/** Write a file via temp file + rename, so a crash never leaves a half-written output. */
+export function writeFileAtomic(file: string, data: string) {
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file + '.tmp', data);
+	fs.renameSync(file + '.tmp', file);
+}
+
+/**
+ * appInfo.publicationDate ("Enacted on June 29, 2026") as an ISO date: a stable `generatedAt`,
+ * so identical inputs give byte-identical outputs. Falls back to the raw string.
+ */
+export function publishedAt(ai: Pick<AppInfo, 'publicationDate'>): string {
+	const m = ai.publicationDate?.match(/[A-Z][a-z]+ \d{1,2}, \d{4}/);
+	const t = m ? Date.parse(`${m[0]} UTC`) : NaN;
+	// no offset: browsers parse it as local time, so the UI shows the same calendar day everywhere
+	return Number.isNaN(t)
+		? ai.publicationDate
+		: new Date(t).toISOString().slice(0, 10) + 'T00:00:00';
+}
 const UA = 'ca-budget-explorer ETL (+https://github.com/; public-data research)';
 
 export interface AppInfo {
@@ -32,8 +90,8 @@ export interface AppInfo {
 }
 
 export interface EBudgetOptions {
-	fy: string;
-	pit: string;
+	fiscalYear: string;
+	pointInTime: PointInTime;
 	/** "budget" | "publication"; auto-detected from getLink when omitted. */
 	prefix?: string;
 	rawRoot?: string;
@@ -66,8 +124,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class NotFoundError extends Error {}
 
 export class EBudget {
-	readonly fy: string;
-	readonly pit: string;
+	readonly fiscalYear: string;
+	readonly pointInTime: PointInTime;
+	/** ebudget's one-letter code for pointInTime (URLs only). */
+	private readonly code: 'p' | 'm' | 'e';
 	prefix: string | undefined;
 	readonly rawDir: string;
 	private limiter: Limiter;
@@ -77,10 +137,11 @@ export class EBudget {
 	stats = { network: 0, cached: 0, failed: 0 };
 
 	constructor(opts: EBudgetOptions) {
-		this.fy = opts.fy;
-		this.pit = opts.pit;
+		this.fiscalYear = opts.fiscalYear;
+		this.pointInTime = opts.pointInTime;
+		this.code = toEbudgetCode(opts.pointInTime);
 		this.prefix = opts.prefix;
-		this.rawDir = path.join(opts.rawRoot ?? 'data-raw', opts.fy, opts.pit);
+		this.rawDir = path.join(opts.rawRoot ?? 'data-raw', opts.fiscalYear, opts.pointInTime);
 		this.limiter = new Limiter(Math.min(4, Math.max(1, opts.concurrency ?? 4)));
 		this.refresh = !!opts.refresh;
 		this.log = opts.log ?? (() => {});
@@ -98,24 +159,28 @@ export class EBudget {
 			const links: Record<string, string | null>[] = JSON.parse(
 				Array.isArray(parsed) ? parsed.join('') : JSON.stringify(parsed)
 			);
-			const link = links.find((l) => l.budgetYear === this.fy);
-			const p = link?.[`detail_${this.pit}`] ?? link?.[`summary_${this.pit}`];
+			const link = links.find((l) => l.budgetYear === this.fiscalYear);
+			const p = link?.[`detail_${this.code}`] ?? link?.[`summary_${this.code}`];
 			const m = p?.match(/^\/?([a-z]+)\//);
-			this.prefix = m ? m[1] : Number(this.fy.slice(0, 4)) >= 2026 ? 'budget' : 'publication';
-			this.log(`api prefix for ${this.fy}/${this.pit}: ${this.prefix}`);
+			this.prefix = m
+				? m[1]
+				: Number(this.fiscalYear.slice(0, 4)) >= 2026
+					? 'budget'
+					: 'publication';
+			this.log(`api prefix for ${this.fiscalYear}/${this.pointInTime}: ${this.prefix}`);
 		}
 		this.appInfo = await this.api<AppInfo>('appInfo');
 		return this;
 	}
 
 	get apiBase(): string {
-		return `${EBUDGET_ORIGIN}/api/${this.prefix}/${this.pit}/${this.fy}`;
+		return `${EBUDGET_ORIGIN}/api/${this.prefix}/${this.code}/${this.fiscalYear}`;
 	}
 
 	/** Root for PDFs, mirrors the SPA's `pdfRootDir`. */
 	get pdfRoot(): string {
-		const pub = this.pit === 'p' ? '' : `${this.appInfo.publication}/`;
-		return `${EBUDGET_ORIGIN}/${this.fy}/pdf/${pub}`;
+		const pub = this.code === 'p' ? '' : `${this.appInfo.publication}/`;
+		return `${EBUDGET_ORIGIN}/${this.fiscalYear}/pdf/${pub}`;
 	}
 
 	apiUrl(p: string): string {

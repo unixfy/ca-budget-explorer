@@ -40,10 +40,10 @@ export interface DeptDifference {
 
 export function departmentDifferences(
 	fy: string,
-	pit: string,
+	pointInTime: string,
 	h: SourceHelpers
 ): Omit<DeptDifference, 'label'>[] {
-	if (fy !== '2026-27' || pit !== 'e') return [];
+	if (fy !== '2026-27' || pointInTime !== 'enacted') return [];
 	return [
 		{
 			orgCd: '1996',
