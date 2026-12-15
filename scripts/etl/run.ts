@@ -449,29 +449,10 @@ async function promote(s: Store, fy: string, pit: string, version?: string) {
 		await closeIssue('pipeline:staged-review');
 }
 
-/**
- * The revenue step parses DOF's Summary Schedule 8. ebudget publishes the summary schedules with
- * the Governor's Budget and the Enacted budget but not with the May Revision, so a publication
- * without them is recorded as unsupported instead of failing its build every day.
- */
-async function hasSummarySchedules(fy: string, pit: PointInTime): Promise<boolean> {
-	// same folder rule as EBudget.pdfRoot, which needs appInfo to know it
-	const folder = { 'governors-budget': '', 'may-revision': 'Revised/', enacted: 'Enacted/' }[pit];
-	const url = `${EBUDGET_ORIGIN}/${fy}/pdf/${folder}BudgetSummary/BS_SCH8.pdf`;
-	const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(60_000) });
-	if (r.ok) return true;
-	if (r.status === 404) return false;
-	throw new Error(`HTTP ${r.status} for ${url}`);
-}
-
-async function probe(
-	s: Store,
-	all: boolean
-): Promise<{ todo: [string, PointInTime][]; unsupported: string[] }> {
+async function probe(s: Store, all: boolean): Promise<[string, PointInTime][]> {
 	const datasets = await s.d1<DatasetRow>('SELECT * FROM datasets');
 	const have = new Set(datasets.map((d) => `${d.fiscal_year}/${d.point_in_time}`));
 	const todo: [string, PointInTime][] = [];
-	const unsupported: string[] = [];
 	// ebudget's own list of budgets; appInfo answers even for publications that don't exist yet
 	const links = await fetch(`${EBUDGET_ORIGIN}/api/home/getLink`, {
 		signal: AbortSignal.timeout(60_000)
@@ -489,23 +470,9 @@ async function probe(
 	for (const fy of [fyName(start), fyName(start + 1)])
 		for (const pit of POINTS_IN_TIME) {
 			if (have.has(`${fy}/${pit}`)) continue;
-			if (!isListed(links, fy, pit)) {
-				console.log(`${fy}/${pit}: not published`);
-				continue;
-			}
-			const ok = await hasSummarySchedules(fy, pit).catch((e) => {
-				console.log(
-					`${fy}/${pit}: published, check failed (${(e as Error).message}); retry tomorrow`
-				);
-				return null;
-			});
-			if (ok === false) {
-				console.log(`${fy}/${pit}: published without summary schedules — not supported yet`);
-				unsupported.push(`${fy}/${pit}`);
-			} else if (ok) {
-				console.log(`${fy}/${pit}: published — will build`);
-				todo.push([fy, pit]);
-			}
+			const published = isListed(links, fy, pit);
+			console.log(`${fy}/${pit}: ${published ? 'published — will build' : 'not published'}`);
+			if (published) todo.push([fy, pit]);
 		}
 	if (all || new Date().getUTCDay() === 0)
 		for (const d of datasets)
@@ -516,7 +483,7 @@ async function probe(
 				todo.push([d.fiscal_year, d.point_in_time as PointInTime]);
 	if (!todo.length) await startRun(s, null, null, 'heartbeat');
 	console.log(`to build: ${todo.map((t) => t.join('/')).join(', ') || 'nothing'}`);
-	return { todo, unsupported };
+	return todo;
 }
 
 async function prune(s: Store, dryRun: boolean) {
@@ -640,15 +607,13 @@ async function closeIssue(label: string) {
 		);
 }
 
-async function alerts(s: Store, unsupported: string[] = []) {
+async function alerts(s: Store) {
 	const today = new Date();
-	// unsupported publications have their own issue; don't also call them overdue
-	const have = new Set([
-		...unsupported,
-		...(await s.d1<DatasetRow>('SELECT * FROM datasets')).map(
+	const have = new Set(
+		(await s.d1<DatasetRow>('SELECT * FROM datasets')).map(
 			(d) => `${d.fiscal_year}/${d.point_in_time}`
 		)
-	]);
+	);
 
 	if (!(await s.d1(`SELECT 1 FROM datasets WHERE status = 'staged' LIMIT 1`)).length)
 		await closeIssue('pipeline:staged-review');
@@ -697,7 +662,7 @@ async function alerts(s: Store, unsupported: string[] = []) {
 
 async function scheduled(s: Store, all: boolean) {
 	const failed: string[] = [];
-	const { todo, unsupported } = await probe(s, all);
+	const todo = await probe(s, all);
 	for (const [fy, pit] of todo)
 		try {
 			await build(s, fy, pit, {});
@@ -721,18 +686,7 @@ async function scheduled(s: Store, all: boolean) {
 		sql`UPDATE runs SET outcome = 'failed', finished_at = ${now()} WHERE outcome = 'uploading' AND started_at < ${new Date(Date.now() - DAY).toISOString()};
 			DELETE FROM runs WHERE outcome IN ('heartbeat', 'noop') AND started_at < ${new Date(Date.now() - 90 * DAY).toISOString()}`
 	);
-	if (unsupported.length)
-		await ensureIssue(
-			'pipeline:unsupported-publication',
-			'Data pipeline: publication not supported yet',
-			`ebudget has published these, but without DOF's Summary Schedules (Schedule 8), which the revenue step needs:\n\n${unsupported.map((u) => `- ${u}`).join('\n')}\n\n` +
-				`The site keeps showing the other publications. Supporting them needs a revenue source other than Schedule 8 (Phase 2 source adapters). The pipeline checks again daily and builds them if the schedules appear.`,
-			false
-		);
-	else await closeIssue('pipeline:unsupported-publication');
-	await alerts(s, unsupported).catch(
-		(e) => (console.error('alerts failed:', e), failed.push('- alerts'))
-	);
+	await alerts(s).catch((e) => (console.error('alerts failed:', e), failed.push('- alerts')));
 	if (failed.length) process.exitCode = 1;
 }
 
