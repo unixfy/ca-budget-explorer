@@ -37,7 +37,7 @@ Three things together set it apart from ebudget.ca.gov, LAO publications and gen
 - The ETL (`scripts/etl/`) pulls only from official sources. Raw downloads are cached in `data-raw/`. Amounts are stored in thousands of dollars.
 - Views: Overview, Spending (agency → department → program tree), By type (what the money pays for), Revenue, Flows (Sankey), Reconciliation, Source map, Sources. There are also department detail pages, search, and a command palette.
 - Light, dark and system themes. `prefers-reduced-motion` is respected.
-- No deploy target or formal accessibility standard has been decided yet.
+- Deployed as a Cloudflare Worker (free plan); data in R2 + D1, refreshed by a scheduled GitHub Actions pipeline (see README → Operations). No formal accessibility standard has been decided yet.
 
 ## Brand Commitments
 
