@@ -32,6 +32,7 @@ jobs:
         run: |
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set: gh secret set CLOUDFLARE_API_TOKEN"; exit 1; }
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run check
       - name: deploy
