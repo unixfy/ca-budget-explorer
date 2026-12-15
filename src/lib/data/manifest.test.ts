@@ -18,3 +18,17 @@ test('default is the newest fiscal year, then the latest publication in it', () 
 	assert.equal(m.defaultPointInTime, 'may-revision');
 	assert.equal(m.datasets[0].path, '2026-27/enacted');
 });
+
+test('updatedAt comes from the row when D1 has it', () => {
+	const m = toManifest([
+		{
+			fiscal_year: '2026-27',
+			point_in_time: 'enacted',
+			publication: 'Enacted',
+			updated_at: '2026-12-15T14:03:00Z'
+		},
+		{ fiscal_year: '2025-26', point_in_time: 'enacted', publication: 'Enacted' }
+	]);
+	assert.equal(m.datasets[0].updatedAt, '2026-12-15T14:03:00Z');
+	assert.equal('updatedAt' in m.datasets[1], false);
+});

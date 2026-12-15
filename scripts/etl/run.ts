@@ -278,7 +278,9 @@ const upsertDataset = (
 	publication: string
 ) =>
 	sql`INSERT INTO datasets (fiscal_year, point_in_time, status, version_hash, publication, updated_at) VALUES (${fy}, ${pit}, ${status}, ${hash}, ${publication}, ${now()})
-		ON CONFLICT (fiscal_year, point_in_time, status) DO UPDATE SET version_hash = excluded.version_hash, publication = excluded.publication, updated_at = excluded.updated_at`;
+		ON CONFLICT (fiscal_year, point_in_time, status) DO UPDATE SET version_hash = excluded.version_hash, publication = excluded.publication,
+			-- "last updated" on the site: when the served data last changed, not when it was last rebuilt
+			updated_at = CASE WHEN datasets.version_hash = excluded.version_hash THEN datasets.updated_at ELSE excluded.updated_at END`;
 
 // ───────────────────────────── commands ─────────────────────────────
 

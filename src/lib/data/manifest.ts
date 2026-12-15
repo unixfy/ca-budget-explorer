@@ -5,6 +5,7 @@ export interface DatasetRow {
 	fiscal_year: string;
 	point_in_time: string;
 	publication: string;
+	updated_at?: string;
 }
 
 // default dataset: newest fiscal year, then latest publication within it
@@ -20,7 +21,8 @@ export function toManifest(rows: DatasetRow[]): Manifest {
 			fiscalYear: r.fiscal_year,
 			pointInTime: r.point_in_time as PointInTime,
 			publication: r.publication,
-			path: `${r.fiscal_year}/${r.point_in_time}`
+			path: `${r.fiscal_year}/${r.point_in_time}`,
+			...(r.updated_at && { updatedAt: r.updated_at })
 		}))
 	};
 }

@@ -653,9 +653,7 @@
 				only moves between state accounts is reported separately so nothing is counted twice.
 			</p>
 			<p class="mt-2">
-				<a
-					class="inline-flex items-center gap-1 text-primary"
-					href={routes.sources(ds.fy, ds.pit)}
+				<a class="inline-flex items-center gap-1 text-primary" href={routes.sources(ds.fy, ds.pit)}
 					>Sources, notes and known gaps {@render arrow()}</a
 				>
 			</p>

@@ -9,6 +9,11 @@
 	const ds = $derived(data.ds);
 	// "2026-27 budget, enacted on June 29, 2026": publicationDate usually already names the
 	// publication ("Enacted on June 29, 2026"), so don't repeat it
+	// when the pipeline last changed this dataset; bundled data only knows its publication date
+	const updated = $derived(
+		ds.manifest.datasets.find((d) => d.fiscalYear === ds.fy && d.pointInTime === ds.pit)
+			?.updatedAt ?? ds.meta.generatedAt
+	);
 	const published = $derived.by(() => {
 		const { fiscalYear, publication: pub, publicationDate: date } = ds.meta;
 		if (!date) return `${fiscalYear} ${pub} budget`;
@@ -47,12 +52,10 @@
 		</div>
 		<div class="space-y-2 md:text-right">
 			<p>
-				<a class="text-primary" href={routes.sources(ds.fy, ds.pit)}
-					>Where the numbers come from</a
-				>
+				<a class="text-primary" href={routes.sources(ds.fy, ds.pit)}>Where the numbers come from</a>
 			</p>
 			<p class="text-xs text-base-content/75">
-				Data last updated {new Date(ds.meta.generatedAt).toLocaleDateString('en-US', {
+				Data last updated {new Date(updated).toLocaleDateString('en-US', {
 					dateStyle: 'medium'
 				})}
 			</p>

@@ -230,5 +230,12 @@ export interface DatasetMeta {
 export interface Manifest {
 	defaultYear: string;
 	defaultPointInTime: PointInTime;
-	datasets: { fiscalYear: string; pointInTime: PointInTime; publication: string; path: string }[];
+	datasets: {
+		fiscalYear: string;
+		pointInTime: PointInTime;
+		publication: string;
+		path: string;
+		/** when the published data last changed (absent in bundled manifests) */
+		updatedAt?: string;
+	}[];
 }

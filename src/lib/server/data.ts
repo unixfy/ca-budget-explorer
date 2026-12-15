@@ -12,6 +12,7 @@ type Row = {
 	point_in_time: PointInTime;
 	publication: string;
 	version_hash: string;
+	updated_at: string;
 };
 
 const CACHE = 'public, max-age=300';
@@ -22,7 +23,7 @@ function liveRows(db: NonNullable<typeof env.META>): Promise<Row[]> {
 	if (!live || Date.now() - live.at > 60_000) {
 		const rows = db
 			.prepare(
-				"SELECT fiscal_year, point_in_time, publication, version_hash FROM datasets WHERE status = 'live'"
+				"SELECT fiscal_year, point_in_time, publication, version_hash, updated_at FROM datasets WHERE status = 'live'"
 			)
 			.bind()
 			.all<Row>()
