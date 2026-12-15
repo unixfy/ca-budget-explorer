@@ -575,7 +575,11 @@ async function replay(s: Store, only?: [string, string]) {
 		.sort((a, b) =>
 			`${a.fiscal_year}/${a.point_in_time}`.localeCompare(`${b.fiscal_year}/${b.point_in_time}`)
 		);
-	if (!live.length) throw new Error(`no live dataset ${only?.join('/') ?? ''} to replay`);
+	if (!live.length) {
+		// a dataset asked for by name must exist; with none live yet (first PRs) there's nothing to check
+		if (only) throw new Error(`no live dataset ${only.join('/')} to replay`);
+		return console.log('replay: no live datasets yet, nothing to check');
+	}
 	const failed: string[] = [];
 	for (const d of live) {
 		const ds = `${d.fiscal_year}/${d.point_in_time}`;
