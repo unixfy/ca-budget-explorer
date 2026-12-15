@@ -63,17 +63,19 @@ funds; those double-count, so the explorer reports them separately and never add
   requires at least as many reconciliation checks to pass as the live version, uploads, then flips
   the D1 pointer last. Any failure leaves the site on the previous version.
 - **First dataset of a new fiscal year** is _staged_, not published. A person reviews it first.
+  So is every build of a year without `scripts/etl/years/<fy>.ts` (the hand-entered chart
+  transcriptions and year notes): the staged-review issue says to add it.
 
 Problems arrive as GitHub issues (GitHub emails you):
 
-| Label                              | Meaning                                            | What to do                                                                               |
-| ---------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `pipeline:staged-review`           | A build is waiting for review                      | `npm run data:pull -- --staged FY/POINT`, `npm run dev`, then promote (below)            |
-| `pipeline:build-failed`            | A build failed                                     | Open the run log in the issue; fix; re-run the workflow                                  |
-| `pipeline:unsupported-publication` | Published without Summary Schedules (May Revision) | Nothing until Phase 2 adapters; closes itself if the schedules appear                    |
-| `pipeline:publication-overdue`     | A publication is >7 days past its usual date       | Check ebudget.ca.gov and the latest run                                                  |
-| `pipeline:prep-new-fiscal-year`    | Opens Dec 1 for January's Governor's Budget        | Update `CHART_TRANSCRIPTIONS` and year-specific notes in `scripts/etl/reconciliation.ts` |
-| `pipeline:token-expiring`          | The Cloudflare token expires within 30 days        | Roll it (below)                                                                          |
+| Label                              | Meaning                                            | What to do                                                                           |
+| ---------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `pipeline:staged-review`           | A build is waiting for review                      | `npm run data:pull -- --staged FY/POINT`, `npm run dev`, then promote (below)        |
+| `pipeline:build-failed`            | A build failed                                     | Open the run log in the issue; fix; re-run the workflow                              |
+| `pipeline:unsupported-publication` | Published without Summary Schedules (May Revision) | Nothing until Phase 2 adapters; closes itself if the schedules appear                |
+| `pipeline:publication-overdue`     | A publication is >7 days past its usual date       | Check ebudget.ca.gov and the latest run                                              |
+| `pipeline:prep-new-fiscal-year`    | Opens Dec 1 for January's Governor's Budget        | Copy `scripts/etl/years/2026-27.ts` to `years/<fy>.ts` and update the transcriptions |
+| `pipeline:token-expiring`          | The Cloudflare token expires within 30 days        | Roll it (below)                                                                      |
 
 Common commands (`gh workflow run data.yml -f command=... -f fiscal_year=... -f point_in_time=...`):
 

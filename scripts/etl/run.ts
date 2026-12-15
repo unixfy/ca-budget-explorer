@@ -377,8 +377,11 @@ async function build(
 			sql`SELECT point_in_time FROM datasets WHERE fiscal_year = ${fy} AND status = 'live'`
 		);
 		const differs = recon.checks.length - pass;
+		// without its year file a year builds but lacks the hand-entered inputs: a person adds them
+		const noYearFile = !fs.existsSync(`scripts/etl/years/${fy}.ts`);
+		if (noYearFile) console.log(`${fy}/${pit}: no scripts/etl/years/${fy}.ts — staging for review`);
 		const status = publishStatus({
-			stage: opts.stage,
+			stage: opts.stage || noYearFile,
 			fiscalYearLive: live.length > 0,
 			datasetLive: live.some((r) => r.point_in_time === pit),
 			differs
@@ -403,6 +406,9 @@ async function build(
 						? ` (${differs} reconciliation checks differ: the publication may still be uploading)`
 						: '') +
 					`.\n\n` +
+					(noYearFile
+						? `**No \`scripts/etl/years/${fy}.ts\`:** the build has no chart transcriptions or year notes. Copy \`scripts/etl/years/2026-27.ts\` to \`years/${fy}.ts\`, update the transcriptions, merge, and rebuild with \`-f force=true\`.\n\n`
+						: '') +
 					`Review it locally:\n\n    npm run data:pull -- --staged ${fy}/${pit}\n    npm run dev\n\n` +
 					`Then publish it:\n\n    gh workflow run data.yml -f command=promote -f fiscal_year=${fy} -f point_in_time=${pit}\n\n${LOG_URL ?? ''}`
 			);
@@ -669,7 +675,7 @@ async function alerts(s: Store, unsupported: string[] = []) {
 			'pipeline:prep-new-fiscal-year',
 			`Data pipeline: prepare for ${prep}`,
 			`The ${prep} Governor's Budget is due around January 10. Its first build will be staged, not published.\n\n` +
-				`- [ ] Review the chart transcriptions in \`scripts/etl/reconciliation.ts\` (\`CHART_TRANSCRIPTIONS\`) and other year-specific notes for ${prep}\n` +
+				`- [ ] Copy \`scripts/etl/years/2026-27.ts\` to \`years/${prep}.ts\` and update the transcriptions (and the other year-specific entries) for ${prep}\n` +
 				`- [ ] When the staged build appears, review it locally: \`npm run data:pull -- --staged ${prep}/governors-budget\` then \`npm run dev\`\n` +
 				`- [ ] Promote it: \`gh workflow run data.yml -f command=promote -f fiscal_year=${prep} -f point_in_time=governors-budget\``,
 			false
