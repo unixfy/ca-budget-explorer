@@ -225,6 +225,11 @@ export interface DatasetMeta {
 	generatedAt: string; // ISO timestamp
 	/** Known gaps / caveats, shown in the UI. */
 	notes: string[];
+	/**
+	 * The publication has no revenue statement (the May Revision: no DOF Summary Schedules), so the
+	 * dataset has no revenues.json, flows.json or reconciliation.json and totals.revenues is null.
+	 */
+	noRevenueStatement?: true;
 }
 
 export interface Manifest {

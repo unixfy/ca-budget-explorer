@@ -27,6 +27,11 @@ export const POINTS_IN_TIME: PointInTime[] = ['governors-budget', 'may-revision'
 export function toEbudgetCode(pit: PointInTime): 'p' | 'm' | 'e' {
 	return pit === 'governors-budget' ? 'p' : pit === 'may-revision' ? 'm' : 'e';
 }
+/**
+ * ebudget publishes the May Revision without DOF's Summary Schedules (1, 8, 9, 10), so it is built
+ * spending-only. For any other publication a missing schedule means it is still uploading: fail.
+ */
+export const schedulesOptional = (pit: PointInTime) => pit === 'may-revision';
 
 /**
  * Parse an ETL script's CLI: `--fiscal-year <yyyy-yy> --point-in-time <...>` plus the script's own

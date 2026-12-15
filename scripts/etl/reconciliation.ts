@@ -24,6 +24,7 @@ import {
 	EBUDGET_ORIGIN as EBUDGET,
 	parseEtlArgs,
 	publishedAt,
+	schedulesOptional,
 	toEbudgetCode,
 	writeFileAtomic,
 	type PointInTime
@@ -385,6 +386,11 @@ async function main() {
 	};
 
 	// ---- schedules
+	// every check compares against them: without them there is nothing to reconcile
+	if (schedulesOptional(PIT) && !(await f.pdf(schedUrl(1)))) {
+		fs.rmSync(path.join(args.out!, FY, PIT, 'reconciliation.json'), { force: true });
+		return log(`  no Schedule 1: ${pub} has no Summary Schedules, nothing to reconcile`);
+	}
 	const s1 = parseSchedule1(await pdfRows(schedUrl(1)));
 	const s8 = parseSchedule8(await pdfRows(schedUrl(8)), warn);
 	const s9 = parseSchedule9(await pdfRows(schedUrl(9)), warn);

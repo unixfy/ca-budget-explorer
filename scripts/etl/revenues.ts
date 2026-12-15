@@ -15,8 +15,9 @@
  * Outputs (thousands of dollars): static/data/{fiscalYear}/{pointInTime}/revenues.json (BudgetNode)
  * and flows.json (Flows). Raw downloads cached under data-raw/{fiscalYear}/{pointInTime}/.
  */
+import fs from 'node:fs';
 import path from 'node:path';
-import { EBudget, parseEtlArgs, writeFileAtomic } from './lib/ebudget.ts';
+import { EBudget, parseEtlArgs, schedulesOptional, writeFileAtomic } from './lib/ebudget.ts';
 import { readRows, splitRow } from './lib/rev-pdf.ts';
 import {
 	parseSchedule8,
@@ -85,7 +86,14 @@ async function main() {
 		};
 	};
 	const s8raw = await sched('BS_SCH8.pdf', 'Schedule 8 — Comparative Statement of Revenues');
-	if (!s8raw) throw new Error('Schedule 8 is required');
+	if (!s8raw) {
+		if (!schedulesOptional(PIT)) throw new Error('Schedule 8 is required');
+		// patch-meta marks the dataset as having no revenue statement; drop any stale output
+		const outDir = path.join(args.out!, FY, PIT);
+		for (const file of ['revenues.json', 'flows.json'])
+			fs.rmSync(path.join(outDir, file), { force: true });
+		return log(`  no Schedule 8: ${ai.publication} has no revenue statement, built spending-only`);
+	}
 	const [s9raw, s10raw, s1raw, s6raw] = await Promise.all([
 		sched('BS_SCH9.pdf', 'Schedule 9 — Comparative Statement of Expenditures'),
 		sched('BS_SCH10.pdf', 'Schedule 10 — Summary of Fund Condition Statements'),
