@@ -23,7 +23,7 @@
 		"etl:type": "node scripts/etl/bytype.ts",
 		"etl:sources": "node scripts/etl/sources-catalog.ts",
 		"test": "node --test scripts/etl/lib/*.test.ts src/lib/data/*.test.ts src/lib/viz/*.test.ts",
-		"cf:setup": "(wrangler r2 bucket info cabudget-data >/dev/null 2>&1 || wrangler r2 bucket create cabudget-data) && (wrangler d1 info cabudget-meta >/dev/null 2>&1 || wrangler d1 create cabudget-meta)",
+		"cf:setup": "(wrangler r2 bucket info cabudget-data >/dev/null 2>&1 || wrangler r2 bucket create cabudget-data --update-config=false) && (wrangler d1 info cabudget-meta >/dev/null 2>&1 || wrangler d1 create cabudget-meta --update-config=false)",
 		"deploy": "npm run cf:setup && wrangler d1 migrations apply cabudget-meta --remote && vite build && wrangler deploy",
 		"pipeline": "node scripts/etl/run.ts",
 		"data:pull": "node scripts/etl/run.ts pull"

@@ -11,9 +11,19 @@
 		"directory": ".svelte-kit/cloudflare"
 	},
 	"previews": {},
-	// No ids: Wrangler provisions both on first deploy and writes the ids back here.
-	"r2_buckets": [{ "binding": "DATA", "bucket_name": "cabudget-data" }],
+	// Created by `npm run cf:setup` (part of deploy); looked up by name, the D1 id only saves a lookup.
+	"r2_buckets": [
+		{
+			"binding": "DATA",
+			"bucket_name": "cabudget-data"
+		}
+	],
 	"d1_databases": [
-		{ "binding": "META", "database_name": "cabudget-meta", "migrations_dir": "migrations" }
+		{
+			"binding": "META",
+			"database_name": "cabudget-meta",
+			"migrations_dir": "migrations",
+			"database_id": "8c3fddfb-a88a-4374-860c-9d1f9555d660"
+		}
 	]
 }
