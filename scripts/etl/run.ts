@@ -416,7 +416,12 @@ async function promote(s: Store, fy: string, pit: string, version?: string) {
 		if (!(await s.r2Get(`data/${fy}/${pit}/${version}/meta.json`, meta)))
 			throw new Error(`files of ${version} are gone from R2 (pruned?)`);
 		hash = version;
-		publication = JSON.parse(fs.readFileSync(meta, 'utf8')).publication;
+		// the label shown for the dataset; fall back to the current one if that meta.json lacks it
+		const [cur] = await s.d1<DatasetRow>(
+			sql`SELECT publication FROM datasets WHERE fiscal_year = ${fy} AND point_in_time = ${pit} AND status = 'live'`
+		);
+		publication = JSON.parse(fs.readFileSync(meta, 'utf8')).publication ?? cur?.publication;
+		if (!publication) throw new Error(`meta.json of ${version} has no publication name`);
 	}
 	await s.d1(
 		upsertDataset(fy, pit, 'live', hash, publication) +
