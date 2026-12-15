@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	fyName,
+	fyStart,
+	overdue,
+	prepFiscalYear,
+	prunePlan,
+	type DatasetRow,
+	type RunRow
+} from '../run.ts';
+
+const now = new Date('2026-12-15T14:00:00Z');
+const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString();
+let id = 0;
+const run = (
+	outcome: string,
+	out: string | null,
+	days: number,
+	pit = 'enacted',
+	inputs = out && 'i' + out
+): RunRow => ({
+	id: ++id,
+	started_at: daysAgo(days),
+	fiscal_year: '2026-27',
+	point_in_time: pit,
+	outcome,
+	inputs_hash: inputs,
+	output_hash: out
+});
+
+test('prunePlan keeps live, 3 previous published, young staged, last 48 h; deletes the rest', () => {
+	const runs = [
+		run('published', 'v1', 100),
+		run('published', 'v2', 90),
+		run('published', 'v3', 80),
+		run('published', 'v4', 70),
+		run('published', 'v5', 60), // live
+		run('staged', 's1', 70, 'may-revision'), // old staged
+		run('staged', 's2', 10, 'may-revision'), // young staged
+		run('failed', 'f1', 30), // orphan of a failed upload
+		run('failed', 'f2', 1), // recent: keep for debugging
+		run('noop', null, 5, 'enacted', 'iv5'),
+		run('pruned', 'v0', 3),
+		run('published', 'v0', 200)
+	];
+	const datasets: DatasetRow[] = [
+		{
+			fiscal_year: '2026-27',
+			point_in_time: 'enacted',
+			status: 'live',
+			version_hash: 'v5',
+			publication: 'Enacted'
+		}
+	];
+	const plan = prunePlan(runs, datasets, now);
+	assert.deepEqual(plan.deleteOutputs, [
+		'2026-27/enacted/f1',
+		'2026-27/enacted/v1',
+		'2026-27/may-revision/s1'
+	]);
+	assert.deepEqual(plan.deleteInputs, [
+		'2026-27/enacted/if1',
+		'2026-27/enacted/iv1',
+		'2026-27/may-revision/is1'
+	]);
+	assert.equal(plan.unsafe, undefined);
+});
+
+test('prunePlan refuses to delete more than half of the versions', () => {
+	const runs = [run('failed', 'a', 30), run('failed', 'b', 30), run('published', 'c', 30)];
+	const datasets: DatasetRow[] = [
+		{
+			fiscal_year: '2026-27',
+			point_in_time: 'enacted',
+			status: 'live',
+			version_hash: 'c',
+			publication: 'Enacted'
+		}
+	];
+	assert.match(prunePlan(runs, datasets, now).unsafe!, /> 50%/);
+});
+
+test('fiscal years start July 1', () => {
+	assert.equal(fyName(fyStart(new Date('2026-12-15T00:00:00Z'))), '2026-27');
+	assert.equal(fyName(fyStart(new Date('2027-06-30T00:00:00Z'))), '2026-27');
+	assert.equal(fyName(fyStart(new Date('2027-07-01T00:00:00Z'))), '2027-28');
+	assert.equal(fyName(1999), '1999-00');
+});
+
+test('overdue and prep alerts', () => {
+	const all = new Set(['2026-27/governors-budget', '2026-27/may-revision', '2026-27/enacted']);
+	assert.deepEqual(overdue(now, all), []);
+	assert.deepEqual(overdue(now, new Set()), [
+		'2026-27/governors-budget',
+		'2026-27/may-revision',
+		'2026-27/enacted'
+	]);
+	assert.deepEqual(overdue(new Date('2027-01-18T00:00:00Z'), all), ['2027-28/governors-budget']);
+	assert.equal(prepFiscalYear(now, all), '2027-28');
+	assert.equal(prepFiscalYear(now, new Set(['2027-28/governors-budget'])), null);
+	assert.equal(prepFiscalYear(new Date('2026-11-30T00:00:00Z'), all), null);
+});

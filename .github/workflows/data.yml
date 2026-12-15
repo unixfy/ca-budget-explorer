@@ -1,0 +1,75 @@
+# Data pipeline: builds budget datasets from ebudget.ca.gov and publishes them to R2 + D1.
+# See scripts/etl/run.ts. Daily run probes for new publications; Sundays re-verify and prune.
+name: data
+
+on:
+  schedule:
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+    inputs:
+      command:
+        type: choice
+        options: [scheduled, build, promote, prune, probe]
+        default: scheduled
+      fiscal_year:
+        description: 'e.g. 2026-27 (build, promote)'
+        type: string
+      point_in_time:
+        description: 'build, promote'
+        type: choice
+        options: ['', governors-budget, may-revision, enacted]
+        default: ''
+      version:
+        description: 'promote: roll back to this 16-hex version hash'
+        type: string
+      force:
+        description: 'build: rebuild even if inputs are unchanged'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'prune: only print the plan'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: data-pipeline
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26' # runs the .ts scripts directly (type stripping, import.meta.main)
+          cache: npm
+      - run: npm ci
+      - run: npx --yes wrangler d1 migrations apply cabudget-meta --remote
+      # scheduled workflows are disabled after 60 days without repo activity; this re-enables it
+      - run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/data.yml/enable
+      - name: run pipeline
+        env:
+          COMMAND: ${{ inputs.command || 'scheduled' }}
+          FISCAL_YEAR: ${{ inputs.fiscal_year }}
+          POINT_IN_TIME: ${{ inputs.point_in_time }}
+          VERSION: ${{ inputs.version }}
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=("$COMMAND" --remote)
+          [ -n "$FISCAL_YEAR" ] && args+=(--fiscal-year "$FISCAL_YEAR")
+          [ -n "$POINT_IN_TIME" ] && args+=(--point-in-time "$POINT_IN_TIME")
+          [ -n "$VERSION" ] && args+=(--version "$VERSION")
+          [ "$FORCE" = "true" ] && args+=(--force)
+          [ "$COMMAND" = "prune" ] && [ "$DRY_RUN" != "false" ] && args+=(--dry-run)
+          node scripts/etl/run.ts "${args[@]}"
