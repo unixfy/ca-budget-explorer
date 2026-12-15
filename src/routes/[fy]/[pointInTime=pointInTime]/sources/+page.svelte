@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import type { CatalogNode, Product } from '#lib/data/sources-catalog.ts';
-	import { POINT_IN_TIME_LABELS, type PointInTime } from '#lib/data/schema.ts';
+	import { POINT_IN_TIME_LABELS } from '#lib/data/schema.ts';
 	import { routes } from '#lib/paths.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import {
@@ -29,12 +29,6 @@
 	let { data }: PageProps = $props();
 	const ds = $derived(data.ds);
 	const cat = $derived(data.catalog);
-	// catalog publication ids keep ebudget.ca.gov's URL letters (eb/p, eb/m, eb/e)
-	const EBUDGET: Record<PointInTime, string> = {
-		'governors-budget': 'p',
-		'may-revision': 'm',
-		enacted: 'e'
-	};
 	const agg = $derived(cat ? aggregate(cat.root) : new Map<string, Agg>());
 	const st = $derived(cat?.stats);
 	const ink = $derived(INK[settings.mode]);
@@ -59,7 +53,7 @@
 			// schedules and chapters (the two big PDF series start collapsed)
 			expanded.add(eb.id);
 			for (const pub of eb.children ?? []) if (pub.used) expanded.add(pub.id);
-			const own = eb.children?.find((c) => c.id === `${eb.id}/${EBUDGET[cat.pointInTime]}`);
+			const own = eb.children?.find((c) => c.id === `${eb.id}/${cat.pointInTime}`);
 			for (const dt of own?.children ?? [])
 				if (/\/(api|sch|chap)$/.test(dt.id)) expanded.add(dt.id);
 		}
@@ -184,7 +178,7 @@
 	const publications = $derived.by(() => {
 		const eb = cat?.root.children?.find((c) => c.used);
 		const pubs = (eb?.children ?? []).filter((p) => p.used && p.url);
-		const own = `${eb?.id}/${cat && EBUDGET[cat.pointInTime]}`;
+		const own = `${eb?.id}/${cat?.pointInTime}`;
 		return pubs.sort((a, b) => (a.id === own ? -1 : b.id === own ? 1 : 0));
 	});
 
@@ -390,7 +384,7 @@
 							>
 							<span class="sr-only">(opens ebudget.ca.gov in a new tab)</span>
 						</a>
-						{#if p.id === `${cat.root.children?.find((c) => c.used)?.id}/${EBUDGET[cat.pointInTime]}`}
+						{#if p.id === `${cat.root.children?.find((c) => c.used)?.id}/${cat.pointInTime}`}
 							<span
 								class="map-label ml-1 border border-base-content px-1.5 py-0.5 text-xs leading-none"
 								>Main source</span
