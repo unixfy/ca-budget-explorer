@@ -2,17 +2,17 @@
  * CA Budget Explorer — canonical, year-agnostic data contract.
  *
  * Every ETL (any fiscal year, any publication stage) emits files matching these
- * types under `static/data/{fiscalYear}/{pit}/`. The UI only ever depends on this file.
+ * types under `static/data/{fiscalYear}/{pointInTime}/`. The UI only ever depends on this file.
  *
  * Layout on disk:
  *   static/data/manifest.json                         -> Manifest
- *   static/data/{fy}/{pit}/meta.json                  -> DatasetMeta
- *   static/data/{fy}/{pit}/expenditures.json          -> BudgetNode (root -> agency -> department)
- *   static/data/{fy}/{pit}/revenues.json              -> BudgetNode (root -> fundType -> revenueCategory -> revenueSource ...)
- *   static/data/{fy}/{pit}/funds.json                 -> Record<fundCode, Fund>
- *   static/data/{fy}/{pit}/flows.json                 -> Flows (revenue -> fund type -> agency; sankey-ready)
- *   static/data/{fy}/{pit}/departments/{orgCode}.json -> DepartmentDetail (lazy-loaded drill-down)
- *   static/data/{fy}/{pit}/search.json                -> SearchEntry[]
+ *   static/data/{fy}/{pointInTime}/meta.json                  -> DatasetMeta
+ *   static/data/{fy}/{pointInTime}/expenditures.json          -> BudgetNode (root -> agency -> department)
+ *   static/data/{fy}/{pointInTime}/revenues.json              -> BudgetNode (root -> fundType -> revenueCategory -> revenueSource ...)
+ *   static/data/{fy}/{pointInTime}/funds.json                 -> Record<fundCode, Fund>
+ *   static/data/{fy}/{pointInTime}/flows.json                 -> Flows (revenue -> fund type -> agency; sankey-ready)
+ *   static/data/{fy}/{pointInTime}/departments/{orgCode}.json -> DepartmentDetail (lazy-loaded drill-down)
+ *   static/data/{fy}/{pointInTime}/search.json                -> SearchEntry[]
  *
  * Conventions:
  *   - All money is in THOUSANDS of dollars (the official ebudget/DOF convention), as numbers.
@@ -26,12 +26,12 @@
  *     "rev/gf/major/pit". This is what makes year-over-year comparison possible.
  */
 
-export type Pit = 'p' | 'm' | 'e'; // Governor's Budget (Jan) | May Revision | Enacted
+export type PointInTime = 'governors-budget' | 'may-revision' | 'enacted'; // Jan | May | June
 
-export const PIT_LABELS: Record<Pit, string> = {
-	p: "Governor's Budget",
-	m: 'May Revision',
-	e: 'Enacted Budget'
+export const POINT_IN_TIME_LABELS: Record<PointInTime, string> = {
+	'governors-budget': "Governor's Budget",
+	'may-revision': 'May Revision',
+	enacted: 'Enacted Budget'
 };
 
 /** Values for the three fiscal years shown in every CA budget publication. */
@@ -201,7 +201,7 @@ export interface SearchEntry {
 
 export interface DatasetMeta {
 	fiscalYear: string; // "2026-27"
-	pit: Pit;
+	pointInTime: PointInTime;
 	publication: string; // "Enacted"
 	publicationDate: string; // "Enacted on June 29, 2026"
 	years: { py: string; cy: string; by: string }; // absolute labels
@@ -225,10 +225,22 @@ export interface DatasetMeta {
 	generatedAt: string; // ISO timestamp
 	/** Known gaps / caveats, shown in the UI. */
 	notes: string[];
+	/**
+	 * The publication has no revenue statement (the May Revision: no DOF Summary Schedules), so the
+	 * dataset has no revenues.json, flows.json or reconciliation.json and totals.revenues is null.
+	 */
+	noRevenueStatement?: true;
 }
 
 export interface Manifest {
 	defaultYear: string;
-	defaultPit: Pit;
-	datasets: { fiscalYear: string; pit: Pit; publication: string; path: string }[];
+	defaultPointInTime: PointInTime;
+	datasets: {
+		fiscalYear: string;
+		pointInTime: PointInTime;
+		publication: string;
+		path: string;
+		/** when the published data last changed (absent in bundled manifests) */
+		updatedAt?: string;
+	}[];
 }

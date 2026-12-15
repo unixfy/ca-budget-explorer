@@ -3,7 +3,7 @@
 	import logo from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import type { Dataset } from '#lib/data/load.ts';
-	import { PIT_LABELS, type Pit } from '#lib/data/schema.ts';
+	import { POINT_IN_TIME_LABELS } from '#lib/data/schema.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import { routes, href } from '#lib/paths.ts';
 	import { FUND_FILTER_OPTIONS, type YearKey } from '#lib/format.ts';
@@ -54,11 +54,11 @@
 
 	const datasetKey = (fy: string, pit: string) => `${fy}|${pit}`;
 	const listed = $derived(
-		ds.manifest.datasets.some((d) => d.fiscalYear === ds.fy && d.pit === ds.pit)
+		ds.manifest.datasets.some((d) => d.fiscalYear === ds.fy && d.pointInTime === ds.pit)
 			? ds.manifest.datasets
 			: [
 					...ds.manifest.datasets,
-					{ fiscalYear: ds.fy, pit: ds.pit, publication: ds.meta.publication, path: ds.dir }
+					{ fiscalYear: ds.fy, pointInTime: ds.pit, publication: ds.meta.publication, path: ds.dir }
 				]
 	);
 	function switchDataset(e: Event) {
@@ -279,9 +279,9 @@
 				value={datasetKey(ds.fy, ds.pit)}
 				onchange={switchDataset}
 			>
-				{#each listed as d (datasetKey(d.fiscalYear, d.pit))}
-					<option value={datasetKey(d.fiscalYear, d.pit)}
-						>{d.fiscalYear} · {PIT_LABELS[d.pit as Pit] ?? d.publication}</option
+				{#each listed as d (datasetKey(d.fiscalYear, d.pointInTime))}
+					<option value={datasetKey(d.fiscalYear, d.pointInTime)}
+						>{d.fiscalYear} · {POINT_IN_TIME_LABELS[d.pointInTime] ?? d.publication}</option
 					>
 				{/each}
 			</select>

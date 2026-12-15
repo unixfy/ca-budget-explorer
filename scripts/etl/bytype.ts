@@ -1,7 +1,7 @@
 /**
  * Spending by type ETL: every dollar of spending regrouped by what it pays for.
  *
- *   node scripts/etl/bytype.ts --fy 2026-27 --pit e [--refresh] [--out static/data]
+ *   node scripts/etl/bytype.ts --fiscal-year 2026-27 --point-in-time enacted [--refresh] [--out static/data]
  *
  * Input: the expenditure ETL's output (expenditures.json + departments/*.json). Each
  * department's program tree ends in one row per fund, and each fund row carries its split by
@@ -9,17 +9,17 @@
  * net basis as the headline total (reimbursements and nongovernmental cost funds excluded).
  * Every row is classified by the ordered rules in lib/spend-types.ts.
  *
- * Output: static/data/{fy}/{pit}/bytype.json, a BudgetNode tree
+ * Output: static/data/{fiscalYear}/{pointInTime}/bytype.json, a BudgetNode tree
  *   type -> group (K-12 schools, Health care...) -> type of payment -> department -> program
  * whose root equals the expenditure tree's total. As a cross-check, character totals are
- * compared with DOF Summary Schedule 9 (cached under data-raw/{fy}/{pit}/).
+ * compared with DOF Summary Schedule 9 (cached under data-raw/{fiscalYear}/{pointInTime}/).
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
-import { EBudget } from './lib/ebudget.ts';
+import { EBudget, parseEtlArgs, writeFileAtomic } from './lib/ebudget.ts';
 import { readRows } from './lib/rev-pdf.ts';
 import { parseSchedule9, type S9Character } from './lib/rev-parse.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
 import { GROUPS, RULES, classify, describeRule, type Character } from './lib/spend-types.ts';
 import type {
 	BudgetNode,
@@ -29,17 +29,13 @@ import type {
 	Triple
 } from '../../src/lib/data/schema.ts';
 
-const { values: args } = parseArgs({
-	options: {
-		fy: { type: 'string', default: '2026-27' },
-		pit: { type: 'string', default: 'e' },
-		out: { type: 'string', default: 'static/data' },
-		raw: { type: 'string', default: 'data-raw' },
-		refresh: { type: 'boolean', default: false }
-	}
+const args = parseEtlArgs({
+	out: { type: 'string', default: 'static/data' },
+	raw: { type: 'string', default: 'data-raw' },
+	refresh: { type: 'boolean', default: false }
 });
-const FY = args.fy!;
-const PIT = args.pit! as 'p' | 'm' | 'e';
+const FY = args.fiscalYear;
+const PIT = args.pointInTime;
 const OUT = path.join(args.out!, FY, PIT);
 const YK = ['py', 'cy', 'by'] as const;
 
@@ -269,8 +265,8 @@ async function main() {
 	let s9src: SourceRef | null = null;
 	try {
 		const f = await new EBudget({
-			fy: FY,
-			pit: PIT,
+			fiscalYear: FY,
+			pointInTime: PIT,
 			rawRoot: args.raw,
 			refresh: args.refresh
 		}).init();
@@ -284,6 +280,7 @@ async function main() {
 			};
 		} else warn(`Schedule 9 not published: ${url}`);
 	} catch (e) {
+		if (e instanceof FormatDriftError) throw e;
 		warn(`Schedule 9 unavailable: ${(e as Error).message}`);
 	}
 	const s9Dept = new Map<string, Record<Character, Triple>>();
@@ -482,7 +479,7 @@ async function main() {
 		for (const t of g.children!)
 			console.log(`         ${(t.amounts.by! / 1e6).toFixed(2).padStart(7)}B ${t.name}`);
 	}
-	fs.writeFileSync(path.join(OUT, 'bytype.json'), JSON.stringify(root));
+	writeFileAtomic(path.join(OUT, 'bytype.json'), JSON.stringify(root));
 	console.log(
 		`  wrote ${path.join(OUT, 'bytype.json')} (${rows.length} rows, ${warnings.length} warnings)`
 	);

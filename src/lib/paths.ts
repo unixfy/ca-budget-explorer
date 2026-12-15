@@ -4,7 +4,7 @@ import type { TreeName } from './data/load';
 
 const res = resolve as unknown as (p: string) => string;
 
-/** Resolve an app path like "/2026-27/e/flows". */
+/** Resolve an app path like "/2026-27/enacted/flows". */
 export const href = (p: string) => res(p.replace(/^\/+/, ''));
 
 const enc = (segs: string[]) => (segs.length ? '/' + segs.map(encodeURIComponent).join('/') : '');

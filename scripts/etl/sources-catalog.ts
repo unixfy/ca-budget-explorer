@@ -1,24 +1,23 @@
 /**
  * SOURCES CATALOG: a tree of every data source behind (and around) one dataset.
  *
- *   node scripts/etl/sources-catalog.ts --fy 2026-27 --pit e [--out static/data] [--raw data-raw] [--no-pages]
+ *   node scripts/etl/sources-catalog.ts --fiscal-year 2026-27 --point-in-time enacted [--out static/data] [--raw data-raw] [--no-pages]
  *
- * Run after the other ETLs. Reads, never fetches:
- *   - static/data/{fy}/{pit}/*.json (+ departments/*.json): every `sources` array (SourceRef) is
- *     matched to a catalog node, giving "how many nodes/figures cite this source", per data file;
- *   - data-raw/{fy}/{pit}/** and the Budget Summary files of data-raw/{fy}/{p,m}/** (what the ETLs
- *     actually downloaded):
+ * Run after the other ETLs. Reads, never fetches (getLink/appInfo come from the ETLs' cache):
+ *   - static/data/{fiscalYear}/{pointInTime}/*.json (+ departments/*.json): every `sources` array
+ *     (SourceRef) is matched to a catalog node, giving "how many nodes/figures cite this source", per data file;
+ *   - data-raw/{fiscalYear}/{pointInTime}/** and the files the reconciliation ETL reads from the
+ *     earlier publications of the same year (what the ETLs actually downloaded):
  *     file counts, bytes and PDF page counts (pdfjs; --no-pages skips page counting);
- *   - data-raw/{fy}/{pit}/exp-validation.json and reconciliation.json for pain-point examples;
- *   - scripts/etl/reconciliation.ts (text only) to count hand-transcribed chart figures;
+ *   - data-raw/{fiscalYear}/{pointInTime}/exp-validation.json and reconciliation.json for pain-point examples;
+ *   - scripts/etl/years/{fiscalYear}.ts to count hand-transcribed chart figures;
  *   - scripts/etl/sources-catalog.static.ts: hand-curated sources the explorer does not use.
  *
- * Output: static/data/{fy}/{pit}/sources-catalog.json (see src/lib/data/sources-catalog.ts).
+ * Output: static/data/{fiscalYear}/{pointInTime}/sources-catalog.json (see src/lib/data/sources-catalog.ts).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { parseArgs } from 'node:util';
 import type {
 	CatalogFormat,
 	CatalogNode,
@@ -29,21 +28,29 @@ import type {
 } from '../../src/lib/data/sources-catalog.ts';
 import type { SourceRef } from '../../src/lib/data/schema.ts';
 import { externalPublishers } from './sources-catalog.static.ts';
+import { loadYear } from './years/index.ts';
+import {
+	EBudget,
+	POINTS_IN_TIME,
+	parseEtlArgs,
+	publishedAt,
+	toEbudgetCode,
+	writeFileAtomic,
+	type PointInTime
+} from './lib/ebudget.ts';
 
-const { values: args } = parseArgs({
-	options: {
-		fy: { type: 'string', default: '2026-27' },
-		pit: { type: 'string', default: 'e' },
-		out: { type: 'string', default: 'static/data' },
-		raw: { type: 'string', default: 'data-raw' },
-		'no-pages': { type: 'boolean', default: false }
-	}
+const args = parseEtlArgs({
+	out: { type: 'string', default: 'static/data' },
+	raw: { type: 'string', default: 'data-raw' },
+	'no-pages': { type: 'boolean', default: false }
 });
-const FY = args.fy!;
-const PIT = args.pit as 'p' | 'm' | 'e';
+const FY = args.fiscalYear;
+const PIT = args.pointInTime;
 const OUT_DIR = path.join(args.out!, FY, PIT);
 const RAW = args.raw!;
 const EB = 'https://ebudget.ca.gov';
+/** Point in time for one of ebudget's one-letter URL codes. */
+const pitOfCode = (c: string) => POINTS_IN_TIME.find((p) => toEbudgetCode(p) === c) ?? null;
 const log = (m: string) => console.log('[sources] ' + m);
 
 if (!fs.existsSync(path.join(OUT_DIR, 'meta.json'))) {
@@ -68,18 +75,29 @@ interface AppInfo {
 	currentYear: string;
 	budgetYear: string;
 }
-const PITS = (['p', 'm', 'e'] as const).filter((_, i, a) => i <= a.indexOf(PIT));
-const PIT_NAME = { p: "Governor's Budget", m: 'May Revision', e: 'Enacted Budget' } as const;
+const PITS = POINTS_IN_TIME.filter((_, i, a) => i <= a.indexOf(PIT));
+const PIT_NAME: Record<PointInTime, string> = {
+	'governors-budget': "Governor's Budget",
+	'may-revision': 'May Revision',
+	enacted: 'Enacted Budget'
+};
 /** PDF folder per publication, mirrors ebudget's pdfRootDir ("" for the Governor's Budget). */
-const PDF_FOLDER: Record<string, string> = { p: '', m: 'Revised', e: 'Enacted' };
-const appInfo: Partial<Record<'p' | 'm' | 'e', AppInfo>> = {};
+const PDF_FOLDER: Record<string, string> = {
+	'governors-budget': '',
+	'may-revision': 'Revised',
+	enacted: 'Enacted'
+};
+const appInfo: Partial<Record<PointInTime, AppInfo>> = {};
 for (const p of PITS) {
 	const ai = readJson<AppInfo>(path.join(RAW, FY, p, 'api', 'appInfo.json'));
 	if (ai) {
 		appInfo[p] = ai;
-		if (p !== 'p' && ai.publication) PDF_FOLDER[p] = ai.publication;
+		if (p !== 'governors-budget' && ai.publication) PDF_FOLDER[p] = ai.publication;
 	}
 }
+/** API prefix ("budget" | "publication") for this year, resolved like the other ETLs (cached getLink). */
+const PREFIX = (await new EBudget({ fiscalYear: FY, pointInTime: PIT, rawRoot: RAW }).init())
+	.prefix;
 const folderPit = new Map(Object.entries(PDF_FOLDER).map(([p, f]) => [f, p]));
 const meta = readJson<{
 	publication: string;
@@ -114,10 +132,10 @@ function nodeIdForUrl(url: string): string | null {
 	const rest = u.slice(EB.length);
 	if (rest === '/api/home/getLink') return 'eb/site/getLink';
 	let m = rest.match(/^\/api\/[a-z]+\/([pme])\/[\d-]+\/(.+)$/);
-	if (m) return `eb/${m[1]}/api/${slug(apiFamily(m[2]))}`;
+	if (m) return `eb/${pitOfCode(m[1])}/api/${slug(apiFamily(m[2]))}`;
 	m = rest.match(/^\/[\d-]+\/pdf\/(?:([A-Za-z]+)\/)?(GovernorsBudget|BudgetSummary)\/?(.*)$/);
 	if (m) {
-		const pit = folderPit.get(m[1] ?? '') ?? (m[1] ? null : 'p');
+		const pit = folderPit.get(m[1] ?? '') ?? (m[1] ? null : 'governors-budget');
 		if (!pit) return null;
 		const file = m[3];
 		if (m[2] === 'GovernorsBudget') {
@@ -132,7 +150,7 @@ function nodeIdForUrl(url: string): string | null {
 		return `eb/${pit}/sch`;
 	}
 	m = rest.match(/^\/[a-z]+\/([pme])\/[\d-]+\/(BudgetDetail|BudgetSummary)/);
-	if (m) return `eb/${m[1]}/web`;
+	if (m) return `eb/${pitOfCode(m[1])}/web`;
 	if (rest.startsWith('/reference/')) return 'eb/site/ref';
 	return null;
 }
@@ -191,7 +209,7 @@ for (const p of PRODUCTS) {
 	if (p.id === 'departments') {
 		const dir = path.join(OUT_DIR, 'departments');
 		let n = 0;
-		for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+		for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
 			const d = readJson<{ programs?: unknown; categories?: unknown; funding?: unknown }>(
 				path.join(dir, f)
 			);
@@ -242,16 +260,19 @@ const addVol = (id: string, file: string, bytes: number) => {
 };
 const walkFiles = (dir: string): string[] =>
 	fs.existsSync(dir)
-		? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-				const p = path.join(dir, e.name);
-				return e.isDirectory() ? walkFiles(p) : [p];
-			})
+		? fs
+				.readdirSync(dir, { withFileTypes: true })
+				.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+				.flatMap((e) => {
+					const p = path.join(dir, e.name);
+					return e.isDirectory() ? walkFiles(p) : [p];
+				})
 		: [];
 /** Turn a cache path back into the official URL it was downloaded from. */
-function urlForRaw(rel: string, pit: string): string | null {
+function urlForRaw(rel: string, pit: PointInTime): string | null {
 	const r = rel.split(path.sep).join('/');
 	let m = r.match(/^api\/(.+)\.json$/);
-	if (m) return `${EB}/api/budget/${pit}/${FY}/${m[1]}`;
+	if (m) return `${EB}/api/${PREFIX}/${toEbudgetCode(pit)}/${FY}/${m[1]}`;
 	m = r.match(/^pdf\/(.+)$/);
 	if (m) return `${EB}/${FY}/pdf/${m[1]}`;
 	if (/(^|\/)getLink\.json$/.test(r)) return `${EB}/api/home/getLink`;
@@ -263,8 +284,12 @@ const rawUnmatched: string[] = [];
 for (const p of PITS) {
 	const base = path.join(RAW, FY, p);
 	// the dataset's own publication: everything; earlier publications: only what the
-	// reconciliation ETL pulls in for this dataset (Budget Summary chapters and schedules).
-	const fromEarlier = /^(api\/(appInfo|budgetSummaryChapter)\.json|pdf\/(.+\/)?BudgetSummary\/.+)$/;
+	// reconciliation ETL reads for this dataset (Introduction chapter, Schedule 1), not files a
+	// build of that other dataset left in a shared cache.
+	// shortcut: assumes the chapter file is Introduction.pdf (reconciliation.ts takes it from
+	// budgetSummaryChapter); read that list here if ebudget ever names it differently.
+	const fromEarlier =
+		/^(api\/(appInfo|budgetSummaryChapter)\.json|pdf\/(.+\/)?BudgetSummary\/(Introduction|BS_SCH1)\.pdf)$/;
 	for (const file of walkFiles(base)) {
 		if (/\.(404|tmp)$/.test(file) || file.endsWith('exp-validation.json')) continue;
 		const rel = path.relative(base, file);
@@ -334,29 +359,18 @@ const recon = readJson<{
 	};
 }>(path.join(OUT_DIR, 'reconciliation.json'));
 
-// hand-transcribed chart figures for this fiscal year (count numeric literals in the FY block)
-let transcribed = 0;
-{
-	const src = fs.existsSync('scripts/etl/reconciliation.ts')
-		? fs.readFileSync('scripts/etl/reconciliation.ts', 'utf8')
-		: '';
-	const start = src.indexOf('const CHART_TRANSCRIPTIONS');
-	if (start >= 0) {
-		const block = src.slice(start, src.indexOf('\n};', start));
-		const fyAt = block.indexOf(`'${FY}'`);
-		if (fyAt >= 0) {
-			// up to the next fiscal-year key, if any
-			const next = block.slice(fyAt + 3).search(/'\d{4}-\d{2}'\s*:/);
-			const body = next >= 0 ? block.slice(fyAt, fyAt + 3 + next) : block.slice(fyAt);
-			const pits = PIT === 'e' ? ['e', 'm'] : [PIT];
-			for (const p of pits) {
-				const m = body.match(new RegExp(`\\n\\t\\t${p}: \\{([\\s\\S]*?)\\n\\t\\t\\}`));
-				if (!m) continue;
-				for (const x of m[1].matchAll(/(\w+):\s*(-?\d+)/g)) if (!/page$/i.test(x[1])) transcribed++;
-			}
-		}
-	}
-}
+// hand-transcribed chart figures for this fiscal year (numbers in years/{fy}.ts, pages aside)
+const year = await loadYear(FY);
+const countNums = (o: unknown, key = ''): number =>
+	typeof o === 'number'
+		? Number(!/page$/i.test(key))
+		: o && typeof o === 'object'
+			? Object.entries(o).reduce((n, [k, v]) => n + countNums(v, k), 0)
+			: 0;
+const transcribed = (PIT === 'enacted' ? (['enacted', 'may-revision'] as const) : [PIT]).reduce(
+	(n, p) => n + countNums(year?.chartTranscriptions[p as 'enacted' | 'may-revision']),
+	0
+);
 
 // agency code systems: org records whose web (display) agency differs from the org (PDF folder) agency
 let agencyDiff = 0;
@@ -366,7 +380,7 @@ let agencyExample = '';
 const webToFolders = new Map<string, Set<string>>();
 {
 	const dir = path.join(RAW, FY, PIT, 'api', 'org');
-	for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+	for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
 		const raw = readJson<unknown>(path.join(dir, f));
 		const o = (Array.isArray(raw) ? raw[0] : raw) as {
 			orgCd?: string;
@@ -795,9 +809,10 @@ const SCH_DEFS: Record<string, Def & { used?: boolean }> = {
 /** Schedules seen on ebudget for the Enacted folder (Nov 2026); used for the "not used" list. */
 const SCH_PUBLISHED = ['1', '2', '3', '4', '5B', '6', '8', '9', '10', '11', '12A', '12B'];
 
-const pdfUrl = (pit: string, rel: string) =>
+const pdfUrl = (pit: PointInTime, rel: string) =>
 	`${EB}/${FY}/pdf/${PDF_FOLDER[pit] ? PDF_FOLDER[pit] + '/' : ''}${rel}`;
-const apiUrl = (pit: string, p: string) => `${EB}/api/budget/${pit}/${FY}/${p}`;
+const apiUrl = (pit: PointInTime, p: string) =>
+	`${EB}/api/${PREFIX}/${toEbudgetCode(pit)}/${FY}/${p}`;
 
 function leaf(id: string, d: Def, extra: Partial<CatalogNode> = {}): CatalogNode {
 	const v = vols.get(id);
@@ -841,7 +856,7 @@ function group(
 	};
 }
 
-function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
+function publicationNode(pit: PointInTime): CatalogNode {
 	const ai = appInfo[pit];
 	const current = pit === PIT;
 	const docTypes: CatalogNode[] = [];
@@ -854,7 +869,7 @@ function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
 	}
 	if (current)
 		for (const k of Object.keys(API_DEFS))
-			if (!/revised/.test(k) || pit === 'm') families.add(slug(k));
+			if (!/revised/.test(k) || pit === 'may-revision') families.add(slug(k));
 	const famName = new Map(Object.keys(API_DEFS).map((k) => [slug(k), k]));
 	const api = [...families]
 		.sort(
@@ -878,7 +893,7 @@ function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
 		docTypes.push(
 			group(`eb/${pit}/api`, 'docType', 'JSON API endpoints', api, {
 				formats: ['JSON'],
-				description: `ebudget.ca.gov/api/budget/${pit}/${FY}/…: the machine-readable layer behind ebudget’s Budget Detail pages. Undocumented; one request per department per endpoint.`,
+				description: `ebudget.ca.gov/api/${PREFIX}/${toEbudgetCode(pit)}/${FY}/…: the machine-readable layer behind ebudget’s Budget Detail pages. Undocumented; one request per department per endpoint.`,
 				pain: ['undocumented-api']
 			})
 		);
@@ -914,9 +929,9 @@ function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
 				pain: ['pdf-only']
 			})
 		);
-	else if (pit === 'm')
+	else if (pit === 'may-revision')
 		docTypes.push({
-			id: 'eb/m/dept',
+			id: 'eb/may-revision/dept',
 			name: 'Department PDFs: not published',
 			description:
 				'ebudget publishes no department detail PDFs for the May Revision (Revised/GovernorsBudget/… answers 404); the item-level May changes are only in DOF’s May letters.',
@@ -1005,9 +1020,9 @@ function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
 				pain: ['units']
 			})
 		);
-	else if (pit === 'm')
+	else if (pit === 'may-revision')
 		docTypes.push({
-			id: 'eb/m/sch',
+			id: 'eb/may-revision/sch',
 			name: 'Summary Schedules: not published',
 			description:
 				'No May Revision Summary Schedules on ebudget (Revised/BudgetSummary/BS_SCH1.pdf answers 404): the May General Fund summary exists only as an image in the Summary Charts.',
@@ -1083,7 +1098,7 @@ function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
 		docTypes.push(
 			group(`eb/${pit}/chap`, 'docType', 'Budget Summary — chapters', chKids, {
 				formats: ['PDF'],
-				url: `${EB}/budget/${pit}/${FY}/BudgetSummary`,
+				url: `${EB}/budget/${toEbudgetCode(pit)}/${FY}/BudgetSummary`,
 				description: 'The Governor’s narrative: what the budget does and why, by policy area.'
 			})
 		);
@@ -1100,7 +1115,7 @@ function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
 						description: 'The human-readable front end over the JSON API.'
 					},
 					{
-						url: `${EB}/budget/${pit}/${FY}/BudgetDetail`,
+						url: `${EB}/budget/${toEbudgetCode(pit)}/${FY}/BudgetDetail`,
 						used: !!backs.get(`eb/${pit}/web`),
 						...(backs.get(`eb/${pit}/web`) ? { backs: backs.get(`eb/${pit}/web`) } : {})
 					}
@@ -1110,12 +1125,12 @@ function publicationNode(pit: 'p' | 'm' | 'e'): CatalogNode {
 
 	const date = ai?.publicationDate ?? (current ? meta.publicationDate : undefined);
 	return group(`eb/${pit}`, 'publication', `${PIT_NAME[pit]} ${FY}`, docTypes, {
-		url: `${EB}/budget/${pit}/${FY}/BudgetSummary`,
+		url: `${EB}/budget/${toEbudgetCode(pit)}/${FY}/BudgetSummary`,
 		description:
 			(date ? `${date}. ` : '') +
 			(current
 				? `The publication this dataset is built from.`
-				: pit === 'p'
+				: pit === 'governors-budget'
 					? `January proposal. Used here for the January General Fund plan and the budget-problem narrative.`
 					: `Spring update. Used here for its narrative and its (image-only) General Fund summary.`),
 		years: `${Y.py}, ${Y.cy}, ${Y.by}`
@@ -1164,7 +1179,7 @@ const root: CatalogNode = {
 	used: true,
 	kind: 'official',
 	description: `Where the numbers for the ${FY} ${meta.publication} budget come from — and where else budget information lives.`,
-	children: [ebudget, ...externalPublishers(FY)]
+	children: [ebudget, ...externalPublishers(FY, year?.externalLinksVerified ?? false)]
 };
 
 // ───────────────────────────── stats ─────────────────────────────
@@ -1216,8 +1231,12 @@ const stats: CatalogStats = {
 	// distinct endpoint families (appInfo of three publications counts once)
 	apiEndpoints: new Set(
 		all
-			.filter((n) => n.used && /^eb\/([pme]\/api\/|site\/getLink$)/.test(n.id))
-			.map((n) => n.id.replace(/^eb\/[pme]\/api\//, ''))
+			.filter(
+				(n) =>
+					n.used &&
+					/^eb\/((governors-budget|may-revision|enacted)\/api\/|site\/getLink$)/.test(n.id)
+			)
+			.map((n) => n.id.replace(/^eb\/(governors-budget|may-revision|enacted)\/api\//, ''))
 	).size,
 	...(recon?.checks
 		? { crossChecks: { total: recon.checks.length, ok: recon.checks.filter((c) => c.ok).length } }
@@ -1227,9 +1246,9 @@ const stats: CatalogStats = {
 
 const out: SourcesCatalog = {
 	fiscalYear: FY,
-	pit: PIT,
+	pointInTime: PIT,
 	publication: meta.publication,
-	generatedAt: new Date().toISOString(),
+	generatedAt: publishedAt(meta),
 	root,
 	painPoints: PAIN,
 	stats,
@@ -1247,8 +1266,7 @@ const out: SourcesCatalog = {
 	]
 };
 const file = path.join(OUT_DIR, 'sources-catalog.json');
-fs.writeFileSync(file + '.tmp', JSON.stringify(out));
-fs.renameSync(file + '.tmp', file);
+writeFileAtomic(file, JSON.stringify(out));
 log(
 	`wrote ${file}: ${all.length} nodes, ${stats.documents} documents, ${stats.publishers} publishers, ${PAIN.length} pain points`
 );

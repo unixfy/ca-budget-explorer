@@ -1,0 +1,103 @@
+# Data pipeline: builds budget datasets from ebudget.ca.gov and publishes them to R2 + D1.
+# See scripts/etl/run.ts. Daily run probes for new publications; Sundays re-verify and prune.
+# Pull requests that touch the ETL replay the live datasets from their archived raw inputs.
+name: data
+
+on:
+  schedule:
+    - cron: '0 14 * * *'
+  pull_request:
+    paths: ['scripts/etl/**']
+  workflow_dispatch:
+    inputs:
+      command:
+        type: choice
+        options: [scheduled, build, promote, prune, probe]
+        default: scheduled
+      fiscal_year:
+        description: 'e.g. 2026-27 (build, promote)'
+        type: string
+      point_in_time:
+        description: 'build, promote'
+        type: choice
+        options: ['', governors-budget, may-revision, enacted]
+        default: ''
+      version:
+        description: 'promote: roll back to this 16-hex version hash'
+        type: string
+      force:
+        description: 'build: rebuild even if inputs are unchanged'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'prune: only print the plan'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+jobs:
+  run:
+    if: github.event_name != 'pull_request'
+    concurrency:
+      group: data-pipeline
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26' # runs the .ts scripts directly (type stripping, import.meta.main)
+          cache: npm
+      - name: check secret
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::CLOUDFLARE_API_TOKEN is not set. Create it (README → Operations → One-time setup) and run: gh secret set CLOUDFLARE_API_TOKEN"; exit 1; }
+      - run: npm ci
+      - run: npx wrangler d1 migrations apply cabudget-meta --remote
+      # scheduled workflows are disabled after 60 days without repo activity; this re-enables it
+      - run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/data.yml/enable
+      - name: run pipeline
+        env:
+          COMMAND: ${{ inputs.command || 'scheduled' }}
+          FISCAL_YEAR: ${{ inputs.fiscal_year }}
+          POINT_IN_TIME: ${{ inputs.point_in_time }}
+          VERSION: ${{ inputs.version }}
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=("$COMMAND" --remote)
+          [ -n "$FISCAL_YEAR" ] && args+=(--fiscal-year "$FISCAL_YEAR")
+          [ -n "$POINT_IN_TIME" ] && args+=(--point-in-time "$POINT_IN_TIME")
+          [ -n "$VERSION" ] && args+=(--version "$VERSION")
+          [ "$FORCE" = "true" ] && args+=(--force)
+          [ "$COMMAND" = "prune" ] && [ "$DRY_RUN" != "false" ] && args+=(--dry-run)
+          node scripts/etl/run.ts "${args[@]}"
+
+  # read-only: rebuilds offline and compares hashes, publishes nothing
+  replay:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - name: replay live datasets
+        run: |
+          # secrets are not passed to pull requests from forks
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::notice::No CLOUDFLARE_API_TOKEN (pull request from a fork?): replay skipped"; exit 0; }
+          npm ci
+          node scripts/etl/run.ts replay --remote

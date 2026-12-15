@@ -1,12 +1,12 @@
 {
 	"defaultYear": "2026-27",
-	"defaultPit": "e",
+	"defaultPointInTime": "enacted",
 	"datasets": [
 		{
 			"fiscalYear": "2026-27",
-			"pit": "e",
+			"pointInTime": "enacted",
 			"publication": "Enacted Budget",
-			"path": "2026-27/e"
+			"path": "2026-27/enacted"
 		}
 	]
 }

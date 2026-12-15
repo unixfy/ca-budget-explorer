@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseNum } from './exp-pdf.ts';
 import { parseAmount, splitRow, type Tok } from './rev-pdf.ts';
+import { parseSchedule8 } from './rev-parse.ts';
+import { expectShape, FormatDriftError } from './format-drift.ts';
 
 test('parseNum (department detail PDFs)', () => {
 	const cases: [string, number, boolean][] = [
@@ -53,4 +55,19 @@ test('splitRow merges a doubled dash into one zero and keeps the label', () => {
 	const { label, vals } = splitRow(row, 250);
 	assert.equal(label, 'Personal Income Tax');
 	assert.deepEqual(vals, [0, 1234, -5]);
+});
+
+test('format drift: a renamed JSON field or a retitled schedule fails, null amounts pass', () => {
+	const fields = { fundCd: 'string', byTotDols: 'number' } as const;
+	expectShape('rwa', [{ fundCd: '0001', byTotDols: null }], fields);
+	assert.throws(
+		() => expectShape('rwa', [{ fundCd: '0001', byTotalDols: 5 }], fields),
+		(e) =>
+			e instanceof FormatDriftError && /rwa: expected "byTotDols" to be a number/.test(e.message)
+	);
+	const row = (s: string) => ({ page: 1, y: 700, toks: [{ x: 10, r: 90, s }] });
+	assert.throws(
+		() => parseSchedule8([row('SCHEDULE 8'), row('COMPARATIVE STATEMENT OF INCOME')], () => {}),
+		(e) => e instanceof FormatDriftError && /^BS_SCH8.pdf p1: expected the title/.test(e.message)
+	);
 });

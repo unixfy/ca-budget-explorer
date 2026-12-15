@@ -1,8 +1,8 @@
 /**
- * Shape of static/data/{fy}/{pit}/reconciliation.json (built by scripts/etl/reconciliation.ts).
+ * Shape of static/data/{fy}/{pointInTime}/reconciliation.json (built by scripts/etl/reconciliation.ts).
  * Amounts are in THOUSANDS of dollars, as printed by DOF, unless a field says otherwise. Every figure carries (or inherits) an official source.
  */
-import type { SourceRef, Triple as Tri } from './schema.ts';
+import type { PointInTime, SourceRef, Triple as Tri } from './schema.ts';
 import type { YearKey } from '../format.ts';
 
 export type { YearKey, Tri };
@@ -105,7 +105,7 @@ export interface RevenueMeasure {
 }
 
 export interface PlanStage {
-	pit: 'p' | 'm' | 'e';
+	pointInTime: PointInTime;
 	label: string;
 	date: string;
 	/** Budget-year General Fund summary (thousands). */
@@ -171,7 +171,7 @@ export interface CheckExplanation {
 
 export interface Reconciliation {
 	fiscalYear: string;
-	pit: 'p' | 'm' | 'e';
+	pointInTime: PointInTime;
 	publication: string;
 	publicationDate: string;
 	years: Record<YearKey, string>;

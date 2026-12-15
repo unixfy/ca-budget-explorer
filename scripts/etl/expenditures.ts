@@ -1,13 +1,13 @@
 /**
  * EXPENDITURE ETL for the CA Budget Explorer.
  *
- *   node scripts/etl/expenditures.ts --fy 2026-27 --pit e
- *   node scripts/etl/expenditures.ts --fy 2026-27 --pit p --orgs 0250,4260   # partial smoke run
- *   node scripts/etl/expenditures.ts --fy 2025-26 --pit e                    # older year ("publication" API prefix)
+ *   node scripts/etl/expenditures.ts --fiscal-year 2026-27 --point-in-time enacted
+ *   node scripts/etl/expenditures.ts --fiscal-year 2026-27 --point-in-time governors-budget --orgs 0250,4260   # partial smoke run
+ *   node scripts/etl/expenditures.ts --fiscal-year 2025-26 --point-in-time enacted   # older year ("publication" API prefix)
  *
  * Options:
- *   --fy <yyyy-yy>     fiscal year (budget year)               [default 2026-27]
- *   --pit p|m|e        Governor's Budget | May Revision | Enacted [default e]
+ *   --fiscal-year <yyyy-yy>  fiscal year (budget year)          [default 2026-27]
+ *   --point-in-time <governors-budget|may-revision|enacted>      [default enacted]
  *   --orgs a,b,c       only these department org codes (partial run; statewide totals then cover only these)
  *   --no-pdf           skip department PDFs (JSON-only: program level + fund level)
  *   --refresh          ignore the on-disk cache in data-raw/
@@ -16,10 +16,10 @@
  *   --concurrency <n>  parallel requests (max 4)               [default 4]
  *
  * Sources (all official, ebudget.ca.gov — Department of Finance):
- *   api/{prefix}/{pit}/{fy}/appInfo                 publication labels & years
+ *   api/{prefix}/{p|m|e}/{fy}/appInfo               publication labels & years
  *   .../statistics                                  agency list + agency totals (state funds, all funds, GF/SF/bond)
  *   .../statistics/{agencyCd}                       departments in an agency with totals (incl. non-displayed statewide items)
- *   .../statistics/revised[/{agencyCd}]             May Revision changes (pit m only)
+ *   .../statistics/revised[/{agencyCd}]             May Revision changes (may-revision only)
  *   .../org/{orgCd}                                 org record (agency/subagency codes, titles, website)
  *   .../orgProgram/{orgCd}                          program-level expenditures + positions, infrastructure totals
  *   .../rwaCntl/support/{orgCd}, rwaCntl/capOutlay/{orgCd}  expenditures by fund (support / capital outlay) with fund class
@@ -30,7 +30,7 @@
  *   {fy}/pdf/{pub/}GovernorsBudget/{agency}/{org}.pdf  department detail PDF: subprograms/elements by fund,
  *                                                   expenditures by category/object, appropriation items, fund condition statements
  *
- * Outputs (static/data/{fy}/{pit}/): meta.json, expenditures.json, funds.json, departments/{org}.json, search.json;
+ * Outputs (static/data/{fiscalYear}/{pointInTime}/): meta.json, expenditures.json, funds.json, departments/{org}.json, search.json;
  * plus static/data/manifest.json (upserted).
  *
  * search.json is written deterministically: expenditure-tree entries (agencies, departments) sorted by id, then
@@ -41,7 +41,15 @@
 import { excludeNonSpending, excludedTotal, mergeExcluded, addTriple } from './lib/exp-exclude.ts';
 import fs from 'node:fs';
 import path from 'node:path';
-import { EBudget, mapLimit } from './lib/ebudget.ts';
+import {
+	EBudget,
+	mapLimit,
+	parseEtlArgs,
+	publishedAt,
+	toEbudgetCode,
+	writeFileAtomic,
+	type PointInTime
+} from './lib/ebudget.ts';
 import {
 	parseDeptPdf,
 	zeroTri,
@@ -51,6 +59,7 @@ import {
 	type PdfCatLine,
 	type PdfFcs
 } from './lib/exp-pdf.ts';
+import { expectShape, FormatDriftError } from './lib/format-drift.ts';
 import type {
 	BudgetNode,
 	DatasetMeta,
@@ -58,32 +67,27 @@ import type {
 	Fund,
 	FundType,
 	Manifest,
-	Pit,
 	SearchEntry,
 	SourceRef,
 	Triple
 } from '../../src/lib/data/schema.ts';
 
 // ---------------------------------------------------------------------------------- args
-const argv = process.argv.slice(2);
-const arg = (name: string, def?: string) => {
-	const i = argv.indexOf(`--${name}`);
-	return i >= 0 ? argv[i + 1] : def;
-};
-const flag = (name: string) => argv.includes(`--${name}`);
-const FY = arg('fy', '2026-27')!;
-const PIT = arg('pit', 'e') as Pit;
-const ONLY = arg('orgs')
-	?.split(',')
-	.map((s) => s.trim());
-const USE_PDF = !flag('no-pdf') && PIT !== 'm';
-const OUT_ROOT = arg('out', 'static/data')!;
-const RAW_ROOT = arg('raw', 'data-raw')!;
-const CONC = Number(arg('concurrency', '4'));
-if (!/^\d{4}-\d{2}$/.test(FY) || !['p', 'm', 'e'].includes(PIT)) {
-	console.error('usage: node scripts/etl/expenditures.ts --fy 2026-27 --pit e');
-	process.exit(1);
-}
+const args = parseEtlArgs({
+	orgs: { type: 'string' },
+	'no-pdf': { type: 'boolean', default: false },
+	refresh: { type: 'boolean', default: false },
+	out: { type: 'string', default: 'static/data' },
+	raw: { type: 'string', default: 'data-raw' },
+	concurrency: { type: 'string', default: '4' }
+});
+const FY = args.fiscalYear;
+const PIT: PointInTime = args.pointInTime;
+const ONLY = args.orgs?.split(',').map((s) => s.trim());
+const USE_PDF = !args['no-pdf'] && PIT !== 'may-revision';
+const OUT_ROOT = args.out!;
+const RAW_ROOT = args.raw!;
+const CONC = Number(args.concurrency);
 const OUT = path.join(OUT_ROOT, FY, PIT);
 const log = (...a: unknown[]) => console.log('[exp]', ...a);
 
@@ -102,7 +106,7 @@ interface StatRow {
 	sprIncludeCoFlg: string;
 	displayOnWebFlg: string;
 	stateGrandTotal?: number | null;
-	// pit m (revised) fields
+	// may-revision (revised) fields
 	revisedBudgetDollars?: number;
 	revisedExpendituresByGeneralFund?: number;
 	revisedExpendituresBySpecialFund?: number;
@@ -313,8 +317,7 @@ function titleCase(s: string): string {
 }
 
 function writeJson(file: string, data: unknown, pretty = false) {
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.writeFileSync(file, JSON.stringify(data, null, pretty ? '\t' : undefined) + '\n');
+	writeFileAtomic(file, JSON.stringify(data, null, pretty ? '\t' : undefined) + '\n');
 }
 
 /** Recompute byFundType of a node from its fund-leaf descendants (kind === 'fund'). */
@@ -344,11 +347,11 @@ function addFt(
 
 // ---------------------------------------------------------------------------------- main
 const eb = await new EBudget({
-	fy: FY,
-	pit: PIT,
+	fiscalYear: FY,
+	pointInTime: PIT,
 	rawRoot: RAW_ROOT,
 	concurrency: CONC,
-	refresh: flag('refresh'),
+	refresh: args.refresh,
 	log
 }).init();
 const info = eb.appInfo;
@@ -363,19 +366,45 @@ const warn = (s: string) => {
 };
 
 const agencies = await eb.api<StatRow[]>('statistics');
-const revisedAgencies = PIT === 'm' ? await eb.api<StatRow[]>('statistics/revised', []) : [];
+const revisedAgencies =
+	PIT === 'may-revision' ? await eb.api<StatRow[]>('statistics/revised', []) : [];
 const deptStats = new Map<string, StatRow[]>();
 await mapLimit(agencies, CONC, async (a) => {
 	deptStats.set(a.orgCd, await eb.api<StatRow[]>(`statistics/${a.orgCd}`, []));
 });
 const revisedDept = new Map<string, StatRow>();
-if (PIT === 'm') {
+if (PIT === 'may-revision') {
 	await mapLimit(agencies, CONC, async (a) => {
 		for (const r of await eb.api<StatRow[]>(`statistics/revised/${a.orgCd}`, []))
 			revisedDept.set(r.orgCd, r);
 	});
 }
+// shapes of the API answers every step relies on: a renamed field would read as zero, not fail
+const STAT = { orgCd: 'string', legalTitl: 'string', displayOnWebFlg: 'string' } as const;
+const STAT_AMT = {
+	stateBudgetYearDols: 'number',
+	generalFundTotal: 'number',
+	specialFundTotal: 'number',
+	bondFundTotal: 'number'
+} as const;
+const RWA = {
+	fundCd: 'string',
+	pyTotDols: 'number',
+	cyTotDols: 'number',
+	byTotDols: 'number'
+} as const;
+if (!agencies.length)
+	throw new FormatDriftError(`${eb.apiUrl('statistics')}: expected agency rows, found none`);
+expectShape(eb.apiUrl('statistics'), agencies, STAT);
+for (const [c, rows] of deptStats)
+	expectShape(eb.apiUrl(`statistics/${c}`), rows, { ...STAT, ...STAT_AMT });
 const fundIndex = await eb.api<FundIndexRow[]>('fcsCntl/fundIndex', []);
+expectShape(eb.apiUrl('fcsCntl/fundIndex'), fundIndex, {
+	fundCd: 'string',
+	fundLglTitl: 'string',
+	orgCd: 'string',
+	orgAgencyCd: 'string'
+});
 for (const f of fundIndex) fundNames.set(f.fundCd, f.fundLglTitl);
 const sankey = await eb.api<{
 	revenueTotal?: number;
@@ -416,10 +445,18 @@ const raws: DeptRaw[] = await mapLimit(jobs, CONC, async (job) => {
 		eb.api<DeptRaw['proj']>(`orgProject/${c}`, null),
 		eb.api<Record<string, unknown> | null>(`orgStoryCntl/${c}`, null)
 	]);
-	for (const r of [...(rwaSupport ?? []), ...(rwaCo ?? [])]) {
-		if (r.fundClassCd) fundClass.set(r.fundCd, r.fundClassCd);
-		if (r.fundLglTitl && !fundNames.has(r.fundCd)) fundNames.set(r.fundCd, r.fundLglTitl);
+	if (org) expectShape(eb.apiUrl(`org/${c}`), org, { orgCd: 'string', orgAgencyCd: 'string' });
+	if (prog) {
+		expectShape(eb.apiUrl(`orgProgram/${c}`), prog, { totals: 'array', lines: 'array' });
+		expectShape(eb.apiUrl(`orgProgram/${c}`), prog.lines, {
+			programTitl: 'string',
+			pyDols: 'number',
+			cyDols: 'number',
+			byDols: 'number'
+		});
 	}
+	expectShape(eb.apiUrl(`rwaCntl/support/${c}`), rwaSupport ?? [], RWA);
+	expectShape(eb.apiUrl(`rwaCntl/capOutlay/${c}`), rwaCo ?? [], RWA);
 	return {
 		job,
 		org,
@@ -433,9 +470,16 @@ const raws: DeptRaw[] = await mapLimit(jobs, CONC, async (job) => {
 	};
 });
 log('JSON fetched', eb.stats);
+// in department order, not download-completion order (first fund title wins)
+for (const d of raws)
+	for (const r of [...d.rwaSupport, ...d.rwaCo]) {
+		if (r.fundClassCd) fundClass.set(r.fundCd, r.fundClassCd);
+		if (r.fundLglTitl && !fundNames.has(r.fundCd)) fundNames.set(r.fundCd, r.fundLglTitl);
+	}
 
 if (USE_PDF) {
 	let done = 0;
+	const w0 = validation.length;
 	await mapLimit(raws, CONC, async (r) => {
 		if (!r.org || r.job.stat.displayOnWebFlg !== 'Y') return;
 		const url = eb.deptPdfUrl(r.org.orgAgencyCd, r.org.orgCd);
@@ -457,6 +501,18 @@ if (USE_PDF) {
 		}
 		if (++done % 25 === 0) log(`pdf ${done}`, eb.stats);
 	});
+	// PDF messages arrive in download-completion order; sort them (they start with the org code)
+	validation.push(...validation.splice(w0).sort());
+	// sections are found by title and position: if none is found anywhere, the layout changed
+	const parsed = raws.filter((r) => r.pdf);
+	for (const [what, key] of [
+		['DETAILED EXPENDITURES BY PROGRAM', 'programs'],
+		['DETAIL OF APPROPRIATIONS AND ADJUSTMENTS', 'appropriations']
+	] as const)
+		if (parsed.length && !parsed.some((r) => r.pdf![key]))
+			throw new FormatDriftError(
+				`department PDFs (${parsed.length}, e.g. ${parsed[0].pdfUrl}): expected "${what}" sections, found none (first PDF's sections: ${parsed[0].pdf!.sectionTitles.join('; ') || 'none'})`
+			);
 	log('PDFs done', eb.stats);
 }
 
@@ -616,7 +672,7 @@ for (const r of raws) {
 	// ---- May Revision: department-level revised amounts on top of January detail
 	let mayExtra: Record<string, unknown> | undefined;
 	const rev = revisedDept.get(c);
-	if (PIT === 'm' && rev) {
+	if (PIT === 'may-revision' && rev) {
 		const dAll = rev.revisedBudgetDollars ?? 0;
 		const dG = rev.revisedExpendituresByGeneralFund ?? 0;
 		const dS = rev.revisedExpendituresBySpecialFund ?? 0;
@@ -855,7 +911,7 @@ for (const r of raws) {
 		programChildren.push(n);
 	}
 	const programsTotal = sumT(T(0, 0, 0), ...programChildren.map((n) => n.amounts));
-	if (programChildren.length && !eqT(programsTotal, amounts, 3) && PIT !== 'm')
+	if (programChildren.length && !eqT(programsTotal, amounts, 3) && PIT !== 'may-revision')
 		warn(`${c}: programs tree ${fmtT(programsTotal)} != department total ${fmtT(amounts)}`);
 	const programsRoot: BudgetNode = {
 		id: deptId,
@@ -1064,7 +1120,7 @@ for (const r of raws) {
 			sources: [{ label: 'Expenditures by Category (PDF)', url: r.pdfUrl! }]
 		};
 		const supportTotal = subT(amounts, infra);
-		if (!eqT(categories.amounts, supportTotal, 3) && PIT !== 'm')
+		if (!eqT(categories.amounts, supportTotal, 3) && PIT !== 'may-revision')
 			warn(
 				`${c}: categories ${fmtT(categories.amounts)} != department support (non-infrastructure) total ${fmtT(supportTotal)}`
 			);
@@ -1321,7 +1377,7 @@ for (const a of agencies) {
 	agencyNodes.push(node);
 	if (!ONLY) {
 		const off =
-			PIT === 'm' && rv
+			PIT === 'may-revision' && rv
 				? (a.allBudgetYearDols ?? 0) + (rv.revisedTotalFunds ?? 0)
 				: a.allBudgetYearDols;
 		const gross = addTriple(node.amounts, excludedTotal(node)).by ?? 0;
@@ -1453,7 +1509,7 @@ const official = {
 	specialFunds: agencies.reduce((s, a) => s + (a.specialFundTotal ?? 0), 0),
 	bondFunds: agencies.reduce((s, a) => s + (a.bondFundTotal ?? 0), 0)
 };
-if (PIT === 'm') {
+if (PIT === 'may-revision') {
 	official.allFunds += revisedAgencies.reduce((s, a) => s + (a.revisedTotalFunds ?? 0), 0);
 	official.stateFunds += revisedAgencies.reduce((s, a) => s + (a.revisedTotalStateFunds ?? 0), 0);
 	official.generalFund += revisedAgencies.reduce(
@@ -1505,11 +1561,11 @@ if (sankey?.expenditureTotal)
 notes.push(
 	`"Statewide" items without a department page (e.g. general obligation bond debt service, Augmentation for Employee Compensation, Supplemental Pension Payments, Proposition 98 reconciliation) are included as departments flagged extra.statewideItem; some carry negative amounts.`
 );
-if (PIT === 'm')
+if (PIT === 'may-revision')
 	notes.push(
 		`May Revision: ebudget publishes May Revision changes only at department level (statistics/revised). Budget-year department totals and General/special/bond fund splits include the May changes; program, fund and appropriation detail reflect the January Governor's Budget (no May Revision department PDFs). May changes not attributed to General/special/bond funds are shown under fund type "other".`
 	);
-if (!USE_PDF && PIT !== 'm')
+if (!USE_PDF && PIT !== 'may-revision')
 	notes.push(`Run without department PDFs: program detail is limited to the program level.`);
 const pdfMissing = raws
 	.filter(
@@ -1524,9 +1580,6 @@ if (pdfMissing.length)
 notes.push(
 	`Subprogram/element, appropriation-item, category/object and fund-condition detail is parsed from the official department detail PDFs; where a printed fund total (Detail of Appropriations) differs from the API, the printed figure is used (see above); other PDF-vs-API differences keep the API figure for totals and show the difference as an explicit residual node. ${validation.length} reconciliation messages (see data-raw/${FY}/${PIT}/exp-validation.json).`
 );
-
-for (const v of validation.slice(0, 25)) notes.push(`Reconciliation: ${v}`);
-if (validation.length > 25) notes.push(`Reconciliation: ... and ${validation.length - 25} more.`);
 
 const metaFile = path.join(OUT, 'meta.json');
 let prevMeta: Partial<DatasetMeta> | null = null;
@@ -1543,7 +1596,7 @@ const prevRev = prevMeta?.totals?.revenues;
 const prevRevFt = prevMeta?.totals?.revenuesByFundType;
 const meta: DatasetMeta = {
 	fiscalYear: FY,
-	pit: PIT,
+	pointInTime: PIT,
 	publication: info.publication,
 	publicationDate: info.publicationDate,
 	years: { py: info.previousYear, cy: info.currentYear, by: info.budgetYear },
@@ -1573,7 +1626,7 @@ const meta: DatasetMeta = {
 	sources: [
 		{ label: 'ebudget.ca.gov API: appInfo', url: eb.apiUrl('appInfo') },
 		{ label: 'ebudget.ca.gov API: statistics (agency totals)', url: eb.apiUrl('statistics') },
-		...(PIT === 'm'
+		...(PIT === 'may-revision'
 			? [{ label: 'ebudget.ca.gov API: statistics/revised', url: eb.apiUrl('statistics/revised') }]
 			: []),
 		{ label: 'ebudget.ca.gov API: fcsCntl/fundIndex', url: eb.apiUrl('fcsCntl/fundIndex') },
@@ -1584,10 +1637,10 @@ const meta: DatasetMeta = {
 		},
 		{
 			label: 'ebudget.ca.gov',
-			url: `https://ebudget.ca.gov/${eb.prefix}/${PIT}/${FY}/BudgetDetail`
+			url: `https://ebudget.ca.gov/${eb.prefix}/${toEbudgetCode(PIT)}/${FY}/BudgetDetail`
 		}
 	],
-	generatedAt: new Date().toISOString(),
+	generatedAt: publishedAt(info),
 	notes
 };
 // keep sources/notes contributed by the revenue ETL (patch-meta.ts) when its totals were preserved
@@ -1603,7 +1656,7 @@ writeJson(metaFile, meta, true);
 
 // ---------------------------------------------------------------------------------- manifest
 const manFile = path.join(OUT_ROOT, 'manifest.json');
-let manifest: Manifest = { defaultYear: FY, defaultPit: PIT, datasets: [] };
+let manifest: Manifest = { defaultYear: FY, defaultPointInTime: PIT, datasets: [] };
 if (fs.existsSync(manFile)) {
 	try {
 		manifest = JSON.parse(fs.readFileSync(manFile, 'utf8'));
@@ -1612,10 +1665,12 @@ if (fs.existsSync(manFile)) {
 	}
 }
 if (!ONLY) {
-	manifest.datasets = manifest.datasets.filter((d) => !(d.fiscalYear === FY && d.pit === PIT));
+	manifest.datasets = manifest.datasets.filter(
+		(d) => !(d.fiscalYear === FY && d.pointInTime === PIT)
+	);
 	manifest.datasets.push({
 		fiscalYear: FY,
-		pit: PIT,
+		pointInTime: PIT,
 		publication:
 			info.publication === 'Revised'
 				? 'May Revision'
@@ -1625,14 +1680,14 @@ if (!ONLY) {
 		path: `${FY}/${PIT}`
 	});
 }
-const pitRank: Record<string, number> = { e: 3, m: 2, p: 1 };
+const pitRank: Record<string, number> = { enacted: 3, 'may-revision': 2, 'governors-budget': 1 };
 const isYear = (s: string) => /^\d{4}-\d{2}$/.test(s);
 // real fiscal years first (newest first), then any non-year entries in their existing order
 manifest.datasets.sort(
 	(a, b) =>
 		Number(isYear(b.fiscalYear)) - Number(isYear(a.fiscalYear)) ||
 		(isYear(a.fiscalYear)
-			? b.fiscalYear.localeCompare(a.fiscalYear) || pitRank[b.pit] - pitRank[a.pit]
+			? b.fiscalYear.localeCompare(a.fiscalYear) || pitRank[b.pointInTime] - pitRank[a.pointInTime]
 			: 0)
 );
 const isPartial = (d: Manifest['datasets'][number]) =>
@@ -1640,7 +1695,7 @@ const isPartial = (d: Manifest['datasets'][number]) =>
 const best = manifest.datasets.find((d) => isYear(d.fiscalYear) && !isPartial(d));
 if (best) {
 	manifest.defaultYear = best.fiscalYear;
-	manifest.defaultPit = best.pit;
+	manifest.defaultPointInTime = best.pointInTime;
 }
 writeJson(manFile, manifest, true);
 

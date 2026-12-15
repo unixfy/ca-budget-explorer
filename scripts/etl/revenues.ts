@@ -1,7 +1,7 @@
 /**
  * Revenue + money-flow ETL for the CA Budget Explorer.
  *
- *   node scripts/etl/revenues.ts --fy 2026-27 --pit e [--refresh] [--no-fcs] [--out static/data]
+ *   node scripts/etl/revenues.ts --fiscal-year 2026-27 --point-in-time enacted [--refresh] [--no-fcs] [--out static/data]
  *
  * Official sources only (ebudget.ca.gov, which hosts DOF's Summary Schedules):
  *   - Schedule 8  "Comparative Statement of Revenues"   -> revenue tree (GF / special funds,
@@ -12,14 +12,14 @@
  *   - Schedule 9  "Comparative Statement of Expenditures" -> fund type x agency spending (flows)
  *   - Schedule 1 / Schedule 6 / ebudget `sankey` API -> reconciliation + history
  *
- * Outputs (thousands of dollars): static/data/{fy}/{pit}/revenues.json (BudgetNode) and
- * flows.json (Flows). Raw downloads cached under data-raw/{fy}/{pit}/.
+ * Outputs (thousands of dollars): static/data/{fiscalYear}/{pointInTime}/revenues.json (BudgetNode)
+ * and flows.json (Flows). Raw downloads cached under data-raw/{fiscalYear}/{pointInTime}/.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
-import { EBudget } from './lib/ebudget.ts';
+import { EBudget, parseEtlArgs, schedulesOptional, writeFileAtomic } from './lib/ebudget.ts';
 import { readRows, splitRow } from './lib/rev-pdf.ts';
+import { FormatDriftError } from './lib/format-drift.ts';
 import {
 	parseSchedule8,
 	parseSchedule9,
@@ -32,19 +32,15 @@ import {
 } from './lib/rev-parse.ts';
 import type { BudgetNode, Flows, FlowNode, SourceRef, Triple } from '../../src/lib/data/schema.ts';
 
-const { values: args } = parseArgs({
-	options: {
-		fy: { type: 'string', default: '2026-27' },
-		pit: { type: 'string', default: 'e' },
-		out: { type: 'string', default: 'static/data' },
-		raw: { type: 'string', default: 'data-raw' },
-		refresh: { type: 'boolean', default: false },
-		'no-fcs': { type: 'boolean', default: false },
-		'top-sources': { type: 'string', default: '12' }
-	}
+const args = parseEtlArgs({
+	out: { type: 'string', default: 'static/data' },
+	raw: { type: 'string', default: 'data-raw' },
+	refresh: { type: 'boolean', default: false },
+	'no-fcs': { type: 'boolean', default: false },
+	'top-sources': { type: 'string', default: '12' }
 });
-const FY = args.fy!;
-const PIT = args.pit!;
+const FY = args.fiscalYear;
+const PIT = args.pointInTime;
 
 const warnings: string[] = [];
 const warn = (m: string) => {
@@ -63,8 +59,8 @@ const T = (t: Tri): Triple => ({ py: t.py, cy: t.cy, by: t.by });
 
 async function main() {
 	const f = await new EBudget({
-		fy: FY,
-		pit: PIT,
+		fiscalYear: FY,
+		pointInTime: PIT,
 		rawRoot: args.raw,
 		refresh: args.refresh
 	}).init();
@@ -91,7 +87,14 @@ async function main() {
 		};
 	};
 	const s8raw = await sched('BS_SCH8.pdf', 'Schedule 8 — Comparative Statement of Revenues');
-	if (!s8raw) throw new Error('Schedule 8 is required');
+	if (!s8raw) {
+		if (!schedulesOptional(PIT)) throw new Error('Schedule 8 is required');
+		// patch-meta marks the dataset as having no revenue statement; drop any stale output
+		const outDir = path.join(args.out!, FY, PIT);
+		for (const file of ['revenues.json', 'flows.json'])
+			fs.rmSync(path.join(outDir, file), { force: true });
+		return log(`  no Schedule 8: ${ai.publication} has no revenue statement, built spending-only`);
+	}
 	const [s9raw, s10raw, s1raw, s6raw] = await Promise.all([
 		sched('BS_SCH9.pdf', 'Schedule 9 — Comparative Statement of Expenditures'),
 		sched('BS_SCH10.pdf', 'Schedule 10 — Summary of Fund Condition Statements'),
@@ -102,7 +105,7 @@ async function main() {
 	const s9 = s9raw ? parseSchedule9(s9raw.rows, warn) : null;
 	const s10 = s10raw ? parseSchedule10(s10raw.rows, warn) : null;
 	log(`  Schedule 8: "${s8.title}"; ${s8.categories.length} categories`);
-	if (!/BUDGET ACT|ENACTED/i.test(s8.title) && PIT === 'e')
+	if (!/BUDGET ACT|ENACTED/i.test(s8.title) && PIT === 'enacted')
 		notes.push(`Schedule 8 title is "${s8.title}" — may not reflect the enacted budget.`);
 
 	// ── Special funds: Schedule 10 list + FCS per-fund revenue detail ─────
@@ -136,6 +139,12 @@ async function main() {
 			})
 		);
 		fcsFunds = results.flat();
+		if (!fcsFunds.length)
+			throw new FormatDriftError(
+				`fund condition statement PDFs (${orgs.length}, e.g. ${f.fcsPdfUrl(orgs[0][1], orgs[0][0])}): expected funds with a year header row and BEGINNING BALANCE, found none`
+			);
+		// downloads finish in any order: sort so fcsRefs[0] (cited below) is stable
+		fcsRefs.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
 		const seen = new Set<string>();
 		for (const fd of fcsFunds) {
 			if (!specialSet.has(fd.code) || seen.has(fd.code)) continue;
@@ -351,7 +360,10 @@ async function main() {
 				sfNode.amounts as Tri,
 				sf
 			);
-		} else warn('Schedule 1: could not locate 3 "Revenues and transfers" rows');
+		} else
+			throw new FormatDriftError(
+				`BS_SCH1.pdf: expected 3 "Revenues and transfers" rows with 2+ values, found ${vals.length}`
+			);
 	}
 	if (s10) {
 		const gf = s10.funds.find((x) => x.code === '0001');
@@ -420,7 +432,10 @@ async function main() {
 				tot6,
 				500
 			);
-		}
+		} else
+			throw new FormatDriftError(
+				`BS_SCH6.pdf: expected rows for ${YRS.map((k) => years[k]).join(', ')} with 8+ values, found ${h.length} year rows`
+			);
 	}
 	// ebudget GF sankey (millions)
 	const sankey = await f.api<{
@@ -486,7 +501,7 @@ async function main() {
 		sources,
 		extra: {
 			fiscalYear: FY,
-			pit: PIT,
+			pointInTime: PIT,
 			publication: ai.publication,
 			publicationDate: ai.publicationDate,
 			years,
@@ -501,8 +516,8 @@ async function main() {
 				fundNodes: fundNodeCount,
 				residualNodes: residualCount
 			},
-			warnings: warnings.length ? warnings : undefined,
-			generatedAt: new Date().toISOString()
+			// sorted: some are raised in download-completion order
+			warnings: warnings.length ? [...warnings].sort() : undefined
 		}
 	};
 
@@ -519,9 +534,8 @@ async function main() {
 
 	// ── Write ──────────────────────────────────────────────────────────
 	const outDir = path.join(args.out!, FY, PIT);
-	fs.mkdirSync(outDir, { recursive: true });
-	fs.writeFileSync(path.join(outDir, 'revenues.json'), JSON.stringify(root));
-	fs.writeFileSync(path.join(outDir, 'flows.json'), JSON.stringify(flows));
+	writeFileAtomic(path.join(outDir, 'revenues.json'), JSON.stringify(root));
+	writeFileAtomic(path.join(outDir, 'flows.json'), JSON.stringify(flows));
 	log(
 		`  wrote ${outDir}/revenues.json: total ${fmt(rootAmt.by)} (GF ${fmt(gfNode.amounts.by!)}, SF ${fmt(sfNode.amounts.by!)}); ${sourceCount} source nodes, ${fundNodeCount} fund nodes`
 	);
@@ -764,7 +778,7 @@ async function buildFlows(o: {
 		extra: {
 			units: 'thousands',
 			fiscalYear: FY,
-			pit: PIT,
+			pointInTime: PIT,
 			notes: [
 				'Columns: 0 = revenue sources (top Schedule 8 sources by all-fund amount, rest aggregated; plus federal funds, bond proceeds and fund-balance draws), 1 = fund types, 2 = agencies (ids match expenditures.json exp/{agencyCode}).',
 				'General Fund and special fund inflows are Schedule 8 revenues; outflows are Schedule 9 expenditures by agency. Net transfers and changes in fund balance close the gap so each fund-type node balances.',

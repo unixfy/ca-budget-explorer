@@ -24,3 +24,6 @@ vite.config.ts.timestamp-*
 
 # raw downloads from official sources (re-fetchable)
 data-raw/
+
+# pipeline work dirs (scripts/etl/run.ts)
+.pipeline/

@@ -11,10 +11,10 @@ import type {
 	Flows,
 	Fund,
 	Manifest,
-	Pit,
+	PointInTime,
 	SearchEntry
 } from './schema';
-import { PIT_LABELS } from './schema';
+import { POINT_IN_TIME_LABELS } from './schema';
 import type { Reconciliation } from './reconciliation';
 import type { SourcesCatalog } from './sources-catalog';
 
@@ -73,15 +73,20 @@ async function getJSON<T>(rel: string, f: Fetch = fetch, inline = false): Promis
 
 export const getManifest = (f?: Fetch) => getJSON<Manifest>('manifest.json', f, true);
 
-export function defaultDataset(m: Manifest): { fy: string; pit: Pit } {
+export function defaultDataset(m: Manifest): { fy: string; pit: PointInTime } {
 	const hit =
-		m.datasets.find((d) => d.fiscalYear === m.defaultYear && d.pit === m.defaultPit) ??
+		m.datasets.find(
+			(d) => d.fiscalYear === m.defaultYear && d.pointInTime === m.defaultPointInTime
+		) ??
 		m.datasets.find((d) => d.fiscalYear === m.defaultYear) ??
 		m.datasets[0];
-	return { fy: hit?.fiscalYear ?? m.defaultYear, pit: hit?.pit ?? m.defaultPit };
+	return {
+		fy: hit?.fiscalYear ?? m.defaultYear,
+		pit: hit?.pointInTime ?? m.defaultPointInTime
+	};
 }
 
-const isPit = (p: string): p is Pit => p in PIT_LABELS;
+const isPit = (p: string): p is PointInTime => p in POINT_IN_TIME_LABELS;
 
 /**
  * Directory (relative to static/data) of a dataset. Uses the manifest `path` when present
@@ -89,7 +94,7 @@ const isPit = (p: string): p is Pit => p in PIT_LABELS;
  * so datasets not yet listed in the manifest are still reachable.
  */
 export function datasetDir(m: Manifest, fy: string, pit: string): string {
-	const d = m.datasets.find((x) => x.fiscalYear === fy && x.pit === pit);
+	const d = m.datasets.find((x) => x.fiscalYear === fy && x.pointInTime === pit);
 	let p = d?.path?.trim() || `${fy}/${pit}`;
 	p = p
 		.replace(/^\.?\/+/, '')
@@ -103,7 +108,7 @@ export function datasetDir(m: Manifest, fy: string, pit: string): string {
 /** A handle on one fy/pit dataset with typed accessors. */
 export interface Dataset {
 	fy: string;
-	pit: Pit;
+	pit: PointInTime;
 	dir: string;
 	manifest: Manifest;
 	meta: DatasetMeta;

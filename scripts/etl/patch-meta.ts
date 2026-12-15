@@ -1,42 +1,42 @@
 /**
  * Post-ETL step: merge revenue results into the expenditure ETL's meta.json / search.json.
  *
- *   node scripts/etl/patch-meta.ts --fy 2026-27 --pit e [--out static/data]
+ *   node scripts/etl/patch-meta.ts --fiscal-year 2026-27 --point-in-time enacted [--out static/data]
  *
  * - meta.json: sets totals.revenues / totals.revenuesByFundType from revenues.json, adds
  *   revenue source refs (deduped by url) and revenue notes (prefixed "Revenues: ", replaced
  *   on each run).
  * - search.json: removes every entry with tree === 'revenues', then appends one entry per
  *   revenue node (idempotent).
- * Missing meta.json / search.json are skipped with a warning.
+ * Missing meta.json / search.json are skipped with a warning. A May Revision without revenues.json
+ * (no Schedule 8) gets meta.noRevenueStatement instead.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
+import { parseEtlArgs, schedulesOptional, writeFileAtomic } from './lib/ebudget.ts';
 import type { BudgetNode, DatasetMeta, SearchEntry } from '../../src/lib/data/schema.ts';
 
-const { values: args } = parseArgs({
-	options: {
-		fy: { type: 'string', default: '2026-27' },
-		pit: { type: 'string', default: 'e' },
-		out: { type: 'string', default: 'static/data' }
-	}
-});
-const dir = path.join(args.out!, args.fy!, args.pit!);
+const args = parseEtlArgs({ out: { type: 'string', default: 'static/data' } });
+const dir = path.join(args.out!, args.fiscalYear, args.pointInTime);
 const revFile = path.join(dir, 'revenues.json');
+const metaFile = path.join(dir, 'meta.json');
+const writeJson = (file: string, data: unknown) => writeFileAtomic(file, JSON.stringify(data));
 if (!fs.existsSync(revFile)) {
-	console.error(`patch-meta: ${revFile} not found — run "npm run etl:rev" first.`);
-	process.exit(1);
+	if (!schedulesOptional(args.pointInTime) || !fs.existsSync(metaFile)) {
+		console.error(`patch-meta: ${revFile} not found — run "npm run etl:rev" first.`);
+		process.exit(1);
+	}
+	// spending-only publication: say so, and drop the General Fund revenue guessed from ebudget's sankey
+	const meta: DatasetMeta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+	meta.noRevenueStatement = true;
+	meta.totals.revenuesByFundType = {};
+	writeJson(metaFile, meta);
+	console.log(`patch-meta: ${metaFile}: no revenue statement in this publication`);
+	process.exit(0);
 }
 const rev: BudgetNode = JSON.parse(fs.readFileSync(revFile, 'utf8'));
-const writeJson = (file: string, data: unknown) => {
-	const tmp = file + '.tmp';
-	fs.writeFileSync(tmp, JSON.stringify(data));
-	fs.renameSync(tmp, file);
-};
 
 // ── meta.json ──
-const metaFile = path.join(dir, 'meta.json');
 if (!fs.existsSync(metaFile)) {
 	console.warn(
 		`patch-meta: ${metaFile} not found — skipping meta (run the expenditure ETL first).`
