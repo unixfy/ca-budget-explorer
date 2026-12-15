@@ -10,7 +10,7 @@ npm install
 npm run dev          # http://localhost:5173 -> /2026-27/enacted
 npm run build        # Cloudflare Worker (server-rendered) in .svelte-kit/cloudflare/
 npm run preview      # build, then serve the production Worker locally (wrangler dev, local D1/R2)
-npm run deploy       # build, deploy (creates the R2 bucket + D1 database on first run), apply D1 migrations
+npm run deploy       # create the R2 bucket + D1 database if missing, apply D1 migrations, build, deploy
 npm run check        # type check
 ```
 
@@ -99,8 +99,10 @@ Common commands (`gh workflow run data.yml -f command=... -f fiscal_year=... -f 
    **Workers R2 Storage: Edit** (add **Account Settings: Read** if wrangler asks for it).
 2. `gh secret set CLOUDFLARE_API_TOKEN` and paste it. If the token can see more than one account,
    also `gh secret set CLOUDFLARE_ACCOUNT_ID`.
-3. Deploy once: `CLOUDFLARE_API_TOKEN=... npm run deploy`. Wrangler creates the R2 bucket and D1
-   database and writes their IDs into `wrangler.jsonc`: **commit that change**.
+3. Deploy once: `CLOUDFLARE_API_TOKEN=... npm run deploy`. Its first step (`npm run cf:setup`)
+   creates the R2 bucket and D1 database if they don't exist; everything finds them by name, so
+   there are no IDs to commit. If Wrangler does write IDs into `wrangler.jsonc`, committing them is
+   harmless.
 4. Merge to `main` (scheduled workflows only run from the default branch), then
    `gh workflow run data.yml -f command=build -f fiscal_year=2026-27 -f point_in_time=enacted`.
    It will be staged (first dataset): review and promote it.
