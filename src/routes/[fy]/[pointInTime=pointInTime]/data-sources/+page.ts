@@ -6,6 +6,6 @@ import type { PageLoad } from './$types';
 export const load: PageLoad = ({ params, url }) => {
 	redirect(
 		308,
-		routes.sources(params.fy, params.pit, url.searchParams.get('product') ?? undefined)
+		routes.sources(params.fy, params.pointInTime, url.searchParams.get('product') ?? undefined)
 	);
 };

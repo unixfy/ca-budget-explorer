@@ -1,14 +1,16 @@
 /**
- * Shape of static/data/{fy}/{pit}/sources-catalog.json (built by scripts/etl/sources-catalog.ts).
+ * Shape of static/data/{fy}/{pointInTime}/sources-catalog.json (built by scripts/etl/sources-catalog.ts).
  *
  * The catalog is a tree of every place California budget information is published:
  *   root -> publisher -> publication -> document type -> document / endpoint (or series)
  * Branches the explorer actually downloads carry measured volumes (files, bytes, pages, how many
  * nodes of our data files cite them); the rest are hand-curated "not used (yet)" references.
  */
+import type { PointInTime } from './schema.ts';
+
 export type CatalogLevel = 'root' | 'publisher' | 'publication' | 'docType' | 'document';
 export type CatalogFormat = 'JSON' | 'PDF' | 'PNG' | 'XLSX' | 'CSV' | 'HTML' | 'DOCX';
-/** The explorer's own data files (static/data/{fy}/{pit}/*.json). */
+/** The explorer's own data files (static/data/{fy}/{pointInTime}/*.json). */
 export type Product =
 	'meta' | 'expenditures' | 'departments' | 'funds' | 'revenues' | 'flows' | 'reconciliation';
 
@@ -89,7 +91,7 @@ export interface CatalogStats {
 
 export interface SourcesCatalog {
 	fiscalYear: string;
-	pit: string;
+	pointInTime: PointInTime;
 	publication: string;
 	generatedAt: string;
 	root: CatalogNode;

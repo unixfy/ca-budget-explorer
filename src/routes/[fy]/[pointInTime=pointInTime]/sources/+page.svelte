@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
 	import type { CatalogNode, Product } from '#lib/data/sources-catalog.ts';
-	import { PIT_LABELS } from '#lib/data/schema.ts';
+	import { POINT_IN_TIME_LABELS, type PointInTime } from '#lib/data/schema.ts';
 	import { routes } from '#lib/paths.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import {
@@ -29,6 +29,12 @@
 	let { data }: PageProps = $props();
 	const ds = $derived(data.ds);
 	const cat = $derived(data.catalog);
+	// catalog publication ids keep ebudget.ca.gov's URL letters (eb/p, eb/m, eb/e)
+	const EBUDGET: Record<PointInTime, string> = {
+		'governors-budget': 'p',
+		'may-revision': 'm',
+		enacted: 'e'
+	};
 	const agg = $derived(cat ? aggregate(cat.root) : new Map<string, Agg>());
 	const st = $derived(cat?.stats);
 	const ink = $derived(INK[settings.mode]);
@@ -53,16 +59,16 @@
 			// schedules and chapters (the two big PDF series start collapsed)
 			expanded.add(eb.id);
 			for (const pub of eb.children ?? []) if (pub.used) expanded.add(pub.id);
-			const own = eb.children?.find((c) => c.id === `${eb.id}/${cat.pit}`);
+			const own = eb.children?.find((c) => c.id === `${eb.id}/${EBUDGET[cat.pointInTime]}`);
 			for (const dt of own?.children ?? [])
 				if (/\/(api|sch|chap)$/.test(dt.id)) expanded.add(dt.id);
 		}
 	}
 	// expand synchronously on first render (no flash of a collapsed tree), then on dataset change
-	let initFor = untrack(() => (cat ? `${cat.fiscalYear}/${cat.pit}` : ''));
+	let initFor = untrack(() => (cat ? `${cat.fiscalYear}/${cat.pointInTime}` : ''));
 	untrack(defaultExpansion);
 	$effect(() => {
-		const key = cat ? `${cat.fiscalYear}/${cat.pit}` : '';
+		const key = cat ? `${cat.fiscalYear}/${cat.pointInTime}` : '';
 		if (key !== initFor) {
 			initFor = key;
 			defaultExpansion();
@@ -178,7 +184,7 @@
 	const publications = $derived.by(() => {
 		const eb = cat?.root.children?.find((c) => c.used);
 		const pubs = (eb?.children ?? []).filter((p) => p.used && p.url);
-		const own = `${eb?.id}/${cat?.pit}`;
+		const own = `${eb?.id}/${cat && EBUDGET[cat.pointInTime]}`;
 		return pubs.sort((a, b) => (a.id === own ? -1 : b.id === own ? 1 : 0));
 	});
 
@@ -349,7 +355,7 @@
 	<div class="atlas-inset mt-8 max-w-2xl p-6">
 		<p class="text-lg font-semibold">The source map for this budget isn’t ready yet</p>
 		<p class="mt-2 text-base-content/80">
-			The {PIT_LABELS[ds.pit]}
+			The {POINT_IN_TIME_LABELS[ds.pit]}
 			{ds.fy} still lists its official sources and known gaps; the full map of documents will appear here
 			once it has been prepared.
 		</p>
@@ -384,7 +390,7 @@
 							>
 							<span class="sr-only">(opens ebudget.ca.gov in a new tab)</span>
 						</a>
-						{#if p.id === `${cat.root.children?.find((c) => c.used)?.id}/${cat.pit}`}
+						{#if p.id === `${cat.root.children?.find((c) => c.used)?.id}/${EBUDGET[cat.pointInTime]}`}
 							<span
 								class="map-label ml-1 border border-base-content px-1.5 py-0.5 text-xs leading-none"
 								>Main source</span
@@ -721,7 +727,7 @@
 		<div class="max-w-3xl border-t border-base-300 pt-4 pb-8">
 			<p class="leading-relaxed text-base-content/85">
 				There is no single downloadable “California budget dataset”. To build this view of the
-				<strong>{PIT_LABELS[ds.pit]} {ds.fy}</strong> we combined
+				<strong>{POINT_IN_TIME_LABELS[ds.pit]} {ds.fy}</strong> we combined
 				<strong>{st.filesDownloaded.toLocaleString()} files</strong>
 				({bytesLabel(st.bytesDownloaded)}): machine-readable data from ebudget.ca.gov,
 				{st.pdfPagesParsed.toLocaleString()} pages of PDFs and a chart published only as a picture. Amounts

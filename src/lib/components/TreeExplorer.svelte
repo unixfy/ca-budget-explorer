@@ -75,7 +75,7 @@
 		compact = false,
 		product,
 		fy = page.params.fy ?? '',
-		pit = page.params.pit ?? '',
+		pit = page.params.pointInTime ?? '',
 		tree,
 		treeLabel = 'Spending'
 	}: Props = $props();

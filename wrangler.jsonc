@@ -1,14 +1,19 @@
 {
-    "$schema": "node_modules/wrangler/config-schema.json",
-    "name": "cabudget",
-    "main": ".svelte-kit/cloudflare/_worker.js",
-    "compatibility_date": "2026-11-04",
-    "observability": {
-        "enabled": true
-    },
-    "assets": {
-        "binding": "ASSETS",
-        "directory": ".svelte-kit/cloudflare"
-    },
-    "previews": {}
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "cabudget",
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"compatibility_date": "2026-11-04",
+	"observability": {
+		"enabled": true
+	},
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	"previews": {},
+	// No ids: Wrangler provisions both on first deploy and writes the ids back here.
+	"r2_buckets": [{ "binding": "DATA", "bucket_name": "cabudget-data" }],
+	"d1_databases": [
+		{ "binding": "META", "database_name": "cabudget-meta", "migrations_dir": "migrations" }
+	]
 }

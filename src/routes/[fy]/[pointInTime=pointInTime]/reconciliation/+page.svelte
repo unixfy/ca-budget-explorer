@@ -1006,7 +1006,7 @@
 						<thead>
 							<tr>
 								<th></th>
-								{#each stages as s (s.pit)}
+								{#each stages as s (s.pointInTime)}
 									<th class="text-right"
 										>{s.label}<br /><span class="text-xs font-normal text-base-content/75"
 											>{s.date.replace(/^\w+ on /, '')}</span
@@ -1020,7 +1020,7 @@
 								{@const mx = Math.max(...stages.map((s) => s[k]))}
 								<tr>
 									<td>{label}</td>
-									{#each stages as s, i (s.pit)}
+									{#each stages as s, i (s.pointInTime)}
 										<td class="text-right">
 											<div class="flex items-center justify-end gap-2">
 												<span
@@ -1039,8 +1039,8 @@
 					</table>
 				</div>
 				<p class="mt-1 text-xs text-base-content/75">
-					{#each stages.filter((s) => s.transcribed) as s (s.pit)}{s.label} figures are transcribed from
-						a printed chart (millions).
+					{#each stages.filter((s) => s.transcribed) as s (s.pointInTime)}{s.label} figures are transcribed
+						from a printed chart (millions).
 					{/each}
 				</p>
 				<SourceList sources={stages.map((s) => s.source)} compact title="Plan sources" />

@@ -1,6 +1,6 @@
 {
 	"fiscalYear": "2026-27",
-	"pit": "e",
+	"pointInTime": "enacted",
 	"publication": "Enacted",
 	"publicationDate": "Enacted on June 29, 2026",
 	"years": {
@@ -9,7 +9,7 @@
 		"by": "2026-27"
 	},
 	"units": "thousands",
-	"generatedAt": "2026-11-09T05:14:30.908Z",
+	"generatedAt": "2026-06-29T00:00:00",
 	"generalFund": {
 		"years": {
 			"py": {
@@ -347,7 +347,7 @@
 	"plan": {
 		"stages": [
 			{
-				"pit": "p",
+				"pointInTime": "governors-budget",
 				"label": "Governor's Budget",
 				"date": "Released on January 09, 2026",
 				"beginningBalance": 53451209,
@@ -364,7 +364,7 @@
 				}
 			},
 			{
-				"pit": "m",
+				"pointInTime": "may-revision",
 				"label": "May Revision",
 				"date": "Revised on May 14, 2026",
 				"beginningBalance": 56190000,
@@ -382,7 +382,7 @@
 				}
 			},
 			{
-				"pit": "e",
+				"pointInTime": "enacted",
 				"label": "Enacted Budget",
 				"date": "Enacted on June 29, 2026",
 				"beginningBalance": 57221020,

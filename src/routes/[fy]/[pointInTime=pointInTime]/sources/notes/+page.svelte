@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
-	import { PIT_LABELS } from '#lib/data/schema.ts';
+	import { POINT_IN_TIME_LABELS } from '#lib/data/schema.ts';
 	import SourceList from '#lib/components/SourceList.svelte';
 	import SourcesTabs from '#lib/components/sources/SourcesTabs.svelte';
 	import PageTab from '#lib/components/atlas/PageTab.svelte';
@@ -35,7 +35,8 @@
 
 <article class="max-w-3xl">
 	<p class="mt-3 text-lg leading-relaxed text-base-content/85">
-		This explorer shows the <strong>{PIT_LABELS[meta.pit]}</strong> for fiscal year
+		This explorer shows the <strong>{POINT_IN_TIME_LABELS[meta.pointInTime]}</strong> for fiscal
+		year
 		<strong>{meta.years.by}</strong>, published {meta.publicationDate}. It is an independent site,
 		not an official State of California publication, and every figure comes from the state’s own
 		budget documents.
