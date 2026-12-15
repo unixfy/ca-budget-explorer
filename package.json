@@ -23,7 +23,7 @@
 		"etl:type": "node scripts/etl/bytype.ts",
 		"etl:sources": "node scripts/etl/sources-catalog.ts",
 		"test": "node --test scripts/etl/lib/*.test.ts src/lib/data/*.test.ts src/lib/viz/*.test.ts",
-		"deploy": "wrangler d1 migrations apply cabudget-meta --remote && vite build && wrangler deploy",
+		"deploy": "vite build && wrangler deploy && wrangler d1 migrations apply cabudget-meta --remote",
 		"pipeline": "node scripts/etl/run.ts",
 		"data:pull": "node scripts/etl/run.ts pull"
 	},

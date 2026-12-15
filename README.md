@@ -10,7 +10,7 @@ npm install
 npm run dev          # http://localhost:5173 -> /2026-27/enacted
 npm run build        # Cloudflare Worker (server-rendered) in .svelte-kit/cloudflare/
 npm run preview      # build, then serve the production Worker locally (wrangler dev, local D1/R2)
-npm run deploy       # apply D1 migrations, build, deploy (creates the R2 bucket + D1 database on first run)
+npm run deploy       # build, deploy (creates the R2 bucket + D1 database on first run), apply D1 migrations
 npm run check        # type check
 ```
 
