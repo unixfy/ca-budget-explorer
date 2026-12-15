@@ -113,3 +113,21 @@ test('publishStatus: review first-of-year, explicit stage, and new datasets that
 	// an existing dataset is guarded by the regression gate instead
 	assert.equal(publishStatus({ ...base, differs: 2 }), 'live');
 });
+
+test('isListed: only years and publications ebudget links to count as published', async () => {
+	const { isListed } = await import('../run.ts');
+	const links = [
+		{
+			budgetYear: '2026-27',
+			detail_p: '/budget/p/2026-27/BudgetDetail',
+			summary_e: '/x',
+			detail_e: null
+		},
+		{ budgetYear: '2025-26', detail_m: null, summary_m: null }
+	];
+	assert.equal(isListed(links, '2026-27', 'governors-budget'), true);
+	assert.equal(isListed(links, '2026-27', 'enacted'), true); // summary alone is enough
+	assert.equal(isListed(links, '2025-26', 'may-revision'), false);
+	assert.equal(isListed(links, '2027-28', 'governors-budget'), false); // year not listed yet
+	assert.equal(isListed([], '2026-27', 'enacted'), false); // ebudget unreachable
+});

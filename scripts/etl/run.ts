@@ -19,7 +19,13 @@ import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { EBudget, POINTS_IN_TIME, mapLimit, type PointInTime } from './lib/ebudget.ts';
+import {
+	EBUDGET_ORIGIN,
+	POINTS_IN_TIME,
+	mapLimit,
+	toEbudgetCode,
+	type PointInTime
+} from './lib/ebudget.ts';
 import { sql, store, type Store } from './lib/store.ts';
 import { toManifest } from '../../src/lib/data/manifest.ts';
 
@@ -158,6 +164,14 @@ export function publishStatus(o: {
 	if (o.stage || !o.fiscalYearLive) return 'staged';
 	return !o.datasetLive && o.differs > 0 ? 'staged' : 'live';
 }
+
+export type EbudgetLink = Record<string, string | null>;
+/** Published = ebudget's list of budgets links to this year's publication (detail or summary). */
+export const isListed = (links: EbudgetLink[], fy: string, pit: PointInTime) => {
+	const l = links.find((x) => x.budgetYear === fy);
+	const code = toEbudgetCode(pit);
+	return !!(l?.[`detail_${code}`] || l?.[`summary_${code}`]);
+};
 
 /** Publication deadlines (+7 days grace) in the past year whose dataset is still missing. */
 export function overdue(now: Date, have: Set<string>): string[] {
@@ -437,22 +451,26 @@ async function probe(s: Store, all: boolean): Promise<[string, PointInTime][]> {
 	const datasets = await s.d1<DatasetRow>('SELECT * FROM datasets');
 	const have = new Set(datasets.map((d) => `${d.fiscal_year}/${d.point_in_time}`));
 	const todo: [string, PointInTime][] = [];
+	// ebudget's own list of budgets; appInfo answers even for publications that don't exist yet
+	const links = await fetch(`${EBUDGET_ORIGIN}/api/home/getLink`, {
+		signal: AbortSignal.timeout(60_000)
+	})
+		.then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+		.then((p) => JSON.parse(Array.isArray(p) ? p.join('') : JSON.stringify(p)) as EbudgetLink[])
+		.catch((e) => {
+			// an ebudget outage is not our failure: build nothing new today (overdue alerts backstop)
+			console.log(
+				`ebudget list of budgets unavailable (${(e as Error).message}); skipping new builds`
+			);
+			return [] as EbudgetLink[];
+		});
 	const start = fyStart(new Date());
 	for (const fy of [fyName(start), fyName(start + 1)])
 		for (const pit of POINTS_IN_TIME) {
 			if (have.has(`${fy}/${pit}`)) continue;
-			try {
-				const eb = await new EBudget({
-					fiscalYear: fy,
-					pointInTime: pit,
-					rawRoot: path.join(WORK, 'probe'),
-					refresh: true
-				}).init();
-				console.log(`${fy}/${pit}: published (${eb.appInfo.publicationTitle}) — will build`);
-				todo.push([fy, pit]);
-			} catch (e) {
-				console.log(`${fy}/${pit}: not published (${(e as Error).message})`);
-			}
+			const published = isListed(links, fy, pit);
+			console.log(`${fy}/${pit}: ${published ? 'published — will build' : 'not published'}`);
+			if (published) todo.push([fy, pit]);
 		}
 	if (all || new Date().getUTCDay() === 0)
 		for (const d of datasets)
