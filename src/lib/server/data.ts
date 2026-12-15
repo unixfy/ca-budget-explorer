@@ -27,8 +27,13 @@ function liveRows(db: NonNullable<typeof env.META>): Promise<Row[]> {
 			.bind()
 			.all<Row>()
 			.then((r) => r.results)
-			// e.g. migrations not applied yet: serve the bundled files rather than fail every page
-			.catch((e) => (console.error('D1 datasets query failed', e), [] as Row[]));
+			// e.g. migrations not applied yet: serve the bundled files rather than fail every page,
+			// and don't keep the failure: the next request asks D1 again
+			.catch((e) => {
+				console.error('D1 datasets query failed', e);
+				live = undefined;
+				return [] as Row[];
+			});
 		live = { at: Date.now(), rows };
 	}
 	return live.rows;
