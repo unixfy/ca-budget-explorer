@@ -9,6 +9,8 @@
  *   scheduled [--all]                      probe, build each, prune on Sundays, housekeeping, alerts
  *   prune    [--dry-run]                   delete old versions from R2 (see prunePlan)
  *   pull     [--staged Y/P]                download live datasets (or one staged) into static/data/
+ *   replay   [--fiscal-year Y --point-in-time P]   rebuild live datasets offline from their raw
+ *                                          snapshots; fail unless the output hash is unchanged
  *
  * R2 layout: data/{fy}/{pit}/{outputHash}/{relpath} (+ _files.json listing the relpaths) and
  * raw/{fy}/{pit}/{inputsHash}.tar.gz. D1 tables: migrations/0001_init.sql. The datasets row is
@@ -197,6 +199,13 @@ export function prepFiscalYear(now: Date, have: Set<string>): string | null {
 	return season && !have.has(`${next}/governors-budget`) ? next : null;
 }
 
+/** Relpaths whose content differs between two trees (or that only one has), sorted. */
+export function differingFiles(a: Map<string, { sha: string }>, b: Map<string, { sha: string }>) {
+	return [...new Set([...a.keys(), ...b.keys()])]
+		.sort()
+		.filter((f) => a.get(f)?.sha !== b.get(f)?.sha);
+}
+
 // ───────────────────────────── files & hashes ─────────────────────────────
 
 const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
@@ -329,9 +338,7 @@ async function build(
 		const a = tree(path.join(out1, fy, pit)),
 			b = tree(path.join(out2, fy, pit));
 		if (a.hash !== b.hash) {
-			const first = [...new Set([...a.files.keys(), ...b.files.keys()])]
-				.sort()
-				.find((f) => a.files.get(f)?.sha !== b.files.get(f)?.sha);
+			const [first] = differingFiles(a.files, b.files);
 			throw new Error(
 				`output is not deterministic: ${first} differs between two runs on the same inputs`
 			);
@@ -573,6 +580,71 @@ async function prune(s: Store, dryRun: boolean) {
 	console.log('prune done');
 }
 
+/** Download the files of dataset version `d` into `dir` (emptied first); returns their relpaths. */
+async function download(s: Store, d: DatasetRow, dir: string) {
+	const base = `data/${d.fiscal_year}/${d.point_in_time}/${d.version_hash}`;
+	const list = tmpFile('_files.json');
+	if (!(await s.r2Get(`${base}/_files.json`, list))) throw new Error(`${base}/_files.json missing`);
+	const files = JSON.parse(fs.readFileSync(list, 'utf8')) as string[];
+	fs.rmSync(dir, { recursive: true, force: true });
+	for (const rel of files) fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+	await mapLimit(files, s.parallel, async (rel) => {
+		if (!(await s.r2Get(`${base}/${rel}`, path.join(dir, rel))))
+			throw new Error(`${base}/${rel} missing`);
+	});
+	return files;
+}
+
+/**
+ * Regression test for ETL code changes: rebuild each live dataset (or the one given) offline from
+ * its archived raw snapshot with this checkout's code. The output must hash to the live version.
+ */
+async function replay(s: Store, only?: [string, string]) {
+	const live = (await s.d1<DatasetRow>(`SELECT * FROM datasets WHERE status = 'live'`))
+		.filter((d) => !only || (d.fiscal_year === only[0] && d.point_in_time === only[1]))
+		.sort((a, b) =>
+			`${a.fiscal_year}/${a.point_in_time}`.localeCompare(`${b.fiscal_year}/${b.point_in_time}`)
+		);
+	if (!live.length) throw new Error(`no live dataset ${only?.join('/') ?? ''} to replay`);
+	const failed: string[] = [];
+	for (const d of live) {
+		const ds = `${d.fiscal_year}/${d.point_in_time}`;
+		try {
+			// the build that produced the live version (a promote run has no inputs)
+			const [run] = await s.d1<{ inputs_hash: string }>(sql`SELECT inputs_hash FROM runs
+				WHERE fiscal_year = ${d.fiscal_year} AND point_in_time = ${d.point_in_time} AND output_hash = ${d.version_hash}
+				AND inputs_hash IS NOT NULL AND outcome IN ('published', 'staged') ORDER BY id DESC LIMIT 1`);
+			const tarball = tmpFile('raw.tar.gz');
+			if (!run || !(await s.r2Get(`raw/${ds}/${run.inputs_hash}.tar.gz`, tarball)))
+				throw new Error(`no raw snapshot for live version ${d.version_hash}`);
+			fs.rmSync(RAW, { recursive: true, force: true });
+			fs.mkdirSync(RAW, { recursive: true });
+			execFileSync('tar', ['-xzf', tarball, '-C', RAW]);
+			const out = path.join(WORK, 'replay');
+			fs.rmSync(out, { recursive: true, force: true });
+			runSteps(d.fiscal_year, d.point_in_time, out, false);
+			const got = tree(path.join(out, ds));
+			if (got.hash.slice(0, 16) === d.version_hash) {
+				console.log(`${ds}: replay of inputs ${run.inputs_hash} matches live ${d.version_hash}`);
+				continue;
+			}
+			const want = path.join(WORK, 'replay-live');
+			await download(s, d, want);
+			const exp = tree(want);
+			const differ = differingFiles(exp.files, got.files);
+			failed.push(
+				`${ds}: output ${got.hash.slice(0, 16)} ≠ live ${d.version_hash}; ${differ.length} files differ: ${differ.slice(0, 20).join(', ')}${differ.length > 20 ? ', …' : ''}`
+			);
+		} catch (e) {
+			failed.push(`${ds}: ${(e as Error).message}`);
+		}
+	}
+	if (failed.length) {
+		console.error(`\nreplay failed:\n${failed.map((f) => `- ${f}`).join('\n')}`);
+		process.exitCode = 1;
+	} else console.log(`replay: ${live.length} dataset(s) unchanged`);
+}
+
 async function pull(s: Store, staged?: string) {
 	const datasets = await s.d1<DatasetRow>('SELECT * FROM datasets');
 	let rows = datasets.filter((d) => d.status === 'live');
@@ -587,18 +659,8 @@ async function pull(s: Store, staged?: string) {
 	}
 	if (!rows.length) throw new Error('no live datasets in D1');
 	for (const d of rows) {
-		const base = `data/${d.fiscal_year}/${d.point_in_time}/${d.version_hash}`;
 		const dir = path.join('static/data', d.fiscal_year, d.point_in_time);
-		const list = tmpFile('_files.json');
-		if (!(await s.r2Get(`${base}/_files.json`, list)))
-			throw new Error(`${base}/_files.json missing`);
-		const files = JSON.parse(fs.readFileSync(list, 'utf8')) as string[];
-		fs.rmSync(dir, { recursive: true, force: true });
-		for (const rel of files) fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-		await mapLimit(files, s.parallel, async (rel) => {
-			if (!(await s.r2Get(`${base}/${rel}`, path.join(dir, rel))))
-				throw new Error(`${base}/${rel} missing`);
-		});
+		const files = await download(s, d, dir);
 		console.log(
 			`${d.fiscal_year}/${d.point_in_time}: ${d.status} ${d.version_hash}, ${files.length} files → ${dir}`
 		);
@@ -766,7 +828,7 @@ async function scheduled(s: Store, all: boolean) {
 	await alerts(s, unsupported).catch(
 		(e) => (console.error('alerts failed:', e), failed.push('- alerts'))
 	);
-	if (failed.length) process.exitCode = 1;
+	if (failed.length || drifted.length) process.exitCode = 1;
 }
 
 // ───────────────────────────── CLI ─────────────────────────────
@@ -814,6 +876,7 @@ async function main() {
 	else if (cmd === 'scheduled') await scheduled(s, !!a.all);
 	else if (cmd === 'prune') await prune(s, !!a['dry-run']);
 	else if (cmd === 'pull') await pull(s, a.staged);
+	else if (cmd === 'replay') await replay(s, a['fiscal-year'] ? dataset() : undefined);
 	else throw new Error(`unknown command ${cmd}\n${USAGE}`);
 }
 

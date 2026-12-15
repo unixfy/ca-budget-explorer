@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	differingFiles,
 	fyName,
 	fyStart,
 	overdue,
@@ -136,4 +137,16 @@ test('isListed: only years and publications ebudget links to count as published'
 test('loadYear: a year file loads, a year without one is null', async () => {
 	assert.ok((await loadYear('2026-27'))?.chartTranscriptions.enacted);
 	assert.equal(await loadYear('1999-00'), null);
+});
+
+test('differingFiles: changed, added and removed files, sorted', () => {
+	const t = (o: Record<string, string>) =>
+		new Map(Object.entries(o).map(([k, sha]) => [k, { sha }]));
+	assert.deepEqual(
+		differingFiles(
+			t({ 'meta.json': 'a', 'b.json': 'x', 'gone.json': 'g' }),
+			t({ 'meta.json': 'a', 'b.json': 'y', 'new.json': 'n' })
+		),
+		['b.json', 'gone.json', 'new.json']
+	);
 });
