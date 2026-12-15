@@ -109,6 +109,5 @@ Common commands (`gh workflow run data.yml -f command=... -f fiscal_year=... -f 
 4. Merge to `main` (scheduled workflows only run from the default branch), then
    `gh workflow run data.yml -f command=build -f fiscal_year=2026-27 -f point_in_time=enacted`.
    It will be staged (first dataset): review and promote it.
-5. **Cut-over, once step 4 is live:** delete `static/data/` from git and add it to `.gitignore`, then
-   deploy. Until then, bundled files shadow R2 for any dataset that exists in both. After that,
-   local dev uses `npm run data:pull`.
+5. `static/data/` is gitignored: never deploy with a pulled copy in it (`npm run data:pull`), since
+   bundled files are served before the Worker and would shadow R2.
