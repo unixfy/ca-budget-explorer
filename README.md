@@ -14,6 +14,9 @@ npm run deploy       # create the R2 bucket + D1 database if missing, apply D1 m
 npm run check        # type check
 ```
 
+Pushes to `main` deploy automatically (`.github/workflows/deploy.yml`: tests, type check, then
+`npm run deploy`); run it by hand with `gh workflow run deploy.yml`.
+
 ## Data
 
 Canonical, year-agnostic contract: `src/lib/data/schema.ts`. Each dataset is one fiscal year at one
