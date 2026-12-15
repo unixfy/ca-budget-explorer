@@ -393,5 +393,3 @@ export class CityScene {
 		this.renderer.forceContextLoss();
 	}
 }
-
-export const CITY_SIZE = SIZE;

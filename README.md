@@ -59,7 +59,8 @@ funds; those double-count, so the explorer reports them separately and never add
 
 `.github/workflows/data.yml` runs `scripts/etl/run.ts scheduled` every day at 14:00 UTC:
 
-- **Daily:** looks for newly published datasets (current and next fiscal year) and builds them.
+- **Daily:** looks for newly published datasets (current and next fiscal year) and builds them,
+  and rebuilds staged ones (a no-op when nothing upstream changed).
 - **Sundays:** also rebuilds every live dataset (a no-op when nothing upstream changed) and prunes
   old versions from R2 (keeps the live one, the 3 before it, and recent staged builds).
 - **Every build:** downloads everything fresh, builds twice and requires byte-identical output,
@@ -109,6 +110,5 @@ Common commands (`gh workflow run data.yml -f command=... -f fiscal_year=... -f 
 4. Merge to `main` (scheduled workflows only run from the default branch), then
    `gh workflow run data.yml -f command=build -f fiscal_year=2026-27 -f point_in_time=enacted`.
    It will be staged (first dataset): review and promote it.
-5. **Cut-over, once step 4 is live:** delete `static/data/` from git and add it to `.gitignore`, then
-   deploy. Until then, bundled files shadow R2 for any dataset that exists in both. After that,
-   local dev uses `npm run data:pull`.
+5. `static/data/` is gitignored: never deploy with a pulled copy in it (`npm run data:pull`), since
+   bundled files are served before the Worker and would shadow R2.

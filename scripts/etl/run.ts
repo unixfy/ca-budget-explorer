@@ -483,7 +483,10 @@ async function promote(s: Store, fy: string, pit: string, version?: string) {
 
 async function probe(s: Store, all: boolean): Promise<[string, PointInTime][]> {
 	const datasets = await s.d1<DatasetRow>('SELECT * FROM datasets');
-	const have = new Set(datasets.map((d) => `${d.fiscal_year}/${d.point_in_time}`));
+	// staged ones too: a publication still uploading when staged gets rebuilt (noop if unchanged)
+	const have = new Set(
+		datasets.filter((d) => d.status === 'live').map((d) => `${d.fiscal_year}/${d.point_in_time}`)
+	);
 	const todo: [string, PointInTime][] = [];
 	// ebudget's own list of budgets; appInfo answers even for publications that don't exist yet
 	const links = await fetch(`${EBUDGET_ORIGIN}/api/home/getLink`, {

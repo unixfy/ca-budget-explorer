@@ -148,14 +148,6 @@ export function sankeyLayout<N extends SankeyInNode>(
 	return { nodes, links, columns };
 }
 
-/** SVG path for a link band (stroke it with stroke-width = link.width). */
-export function linkPath(l: SankeyLink): string {
-	const x0 = l.source.x1;
-	const x1 = l.target.x0;
-	const xm = (x0 + x1) / 2;
-	return `M${x0},${l.y0}C${xm},${l.y0} ${xm},${l.y1} ${x1},${l.y1}`;
-}
-
 /** Shorten `s` to `max` characters by cutting the middle, so both ends stay readable. */
 export function middleTruncate(s: string, max: number): string {
 	if (s.length <= max) return s;

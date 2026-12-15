@@ -27,3 +27,9 @@ data-raw/
 
 # pipeline work dirs (scripts/etl/run.ts)
 .pipeline/
+
+# local copy of the R2 datasets (npm run data:pull); bundled, it would shadow R2
+/static/data/
+
+# Claude Code worktrees (full repo copies)
+/.claude/worktrees/

@@ -107,8 +107,6 @@ export function atlasIndex(root: BudgetNode, tree: TreeName): AtlasIndex {
 }
 
 /** "Overview" for page 0, otherwise the page number. */
-export const pageName = (page: number) => (page === KEY_PAGE ? 'Overview' : String(page));
-
 /** "p. 312 · C4", "Overview · C4", or "p. 312". */
 export function refLabel(r: AtlasRef): string {
 	const p = r.page === KEY_PAGE ? 'Overview' : `p. ${r.page}`;
