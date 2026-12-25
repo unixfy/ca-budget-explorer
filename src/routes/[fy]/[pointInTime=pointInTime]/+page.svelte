@@ -317,7 +317,12 @@
 	<p class="mt-2">
 		<SourceChip sources={headlineSources} fy={ds.fy} pit={ds.pit} product="expenditures" />
 	</p>
-	<p class="mt-3 max-w-prose text-sm text-base-content/75">
+	<p class="mt-3 text-base">
+		Built by <a class="font-semibold text-primary underline" href="https://alexwang.net"
+			>Alex Wang</a
+		>
+	</p>
+	<p class="mt-1 max-w-prose text-sm text-base-content/75">
 		An independent explorer built from official State of California budget publications. Not
 		affiliated with or endorsed by the State.
 	</p>

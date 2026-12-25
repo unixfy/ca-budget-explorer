@@ -40,6 +40,11 @@
 	>
 		<div class="max-w-prose space-y-2">
 			<p class="map-label text-xs text-base-content">California Budget Explorer</p>
+			<p class="text-base text-base-content">
+				Built by <a class="font-semibold text-primary underline" href="https://alexwang.net"
+					>Alex Wang</a
+				>
+			</p>
 			<p>
 				An independent explorer built from official State of California budget publications. Not
 				affiliated with or endorsed by the State.
