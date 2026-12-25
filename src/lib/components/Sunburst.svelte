@@ -262,7 +262,7 @@
 						class="fill-base-100 group-hover:fill-base-200 group-focus-visible:stroke-secondary group-focus-visible:stroke-[3px]"
 					/>
 					{@render centre()}
-					<g aria-hidden="true" class="fill-base-content/75">
+					<g aria-hidden="true" class="fill-base-content/80">
 						<path
 							d="M-30 33v-8m-3.5 3.5 3.5-3.5 3.5 3.5"
 							fill="none"
@@ -286,7 +286,7 @@
 		{@const last = hover.chain[hover.chain.length - 1]}
 		<Tooltip x={hover.x} y={hover.y} bound={width}>
 			{#if hover.chain.length > 1}
-				<div class="text-xs text-base-content/75">
+				<div class="text-xs text-base-content/80">
 					{hover.chain
 						.slice(0, -1)
 						.map((n) => n.name)
@@ -296,9 +296,9 @@
 			<div class="font-semibold">{last.name}</div>
 			<div class="tabular-nums">
 				{money(val(last))}
-				<span class="text-base-content/75">· {pct((val(last) ?? 0) / (root.value || 1))}</span>
+				<span class="text-base-content/80">· {pct((val(last) ?? 0) / (root.value || 1))}</span>
 			</div>
-			<div class="text-xs text-base-content/75">{hint(last, hover.via)}</div>
+			<div class="text-xs text-base-content/80">{hint(last, hover.via)}</div>
 		</Tooltip>
 	{/if}
 </div>
@@ -308,7 +308,7 @@
 		text-anchor="middle"
 		y="-6"
 		font-size="12"
-		class="map-label fill-base-content/75"
+		class="map-label fill-base-content/80"
 		aria-hidden="true"
 	>
 		<title>{node.name}</title>

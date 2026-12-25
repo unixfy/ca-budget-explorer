@@ -20,20 +20,12 @@
 </script>
 
 <details class="group mt-8 border-t border-base-content text-sm">
-	<summary
-		class="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden"
-	>
-		<svg
-			viewBox="0 0 12 12"
-			class="size-3 shrink-0 transition-transform group-open:rotate-90"
-			aria-hidden="true"
-			><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" /></svg
-		>
+	<summary class="disclosure">
 		Show every flow as a table ({rows.length} rows)
 	</summary>
 	<div class="overflow-x-auto pb-2">
 		<table class="w-full border-collapse tabular-nums">
-			<caption class="pb-2 text-left text-xs text-base-content/75">{caption}</caption>
+			<caption class="pb-2 text-left text-xs text-base-content/80">{caption}</caption>
 			<thead>
 				<tr class="map-label border-y border-base-content text-xs">
 					<th scope="col" class="px-2 py-1.5 text-left font-semibold">From</th>

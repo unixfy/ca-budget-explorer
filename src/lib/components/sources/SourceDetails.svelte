@@ -67,8 +67,8 @@
 
 <aside class="atlas-inset p-4 text-sm" aria-live="polite" aria-label="Source details">
 	{#if prod && productId}
-		<h3 class="text-lg leading-snug font-bold">{PRODUCT_LABEL[productId]}</h3>
-		<p class="text-xs text-base-content/75">
+		<h3 class="subsection-title">{PRODUCT_LABEL[productId]}</h3>
+		<p class="text-xs text-base-content/80">
 			A part of this explorer{prod.nodes ? `, with ${prod.nodes.toLocaleString()} items` : ''}
 		</p>
 		<p class="mt-3">
@@ -82,7 +82,7 @@
 						onclick={() => onselect(f.node.id)}
 						title="Show on the map">{f.node.name}</button
 					>
-					<span class="block text-xs text-base-content/75"
+					<span class="block text-xs text-base-content/80"
 						>{f.trail}{f.cites ? ` · cited by ${f.cites.toLocaleString()} figures` : ''}</span
 					>
 				</li>
@@ -91,15 +91,15 @@
 		{@const href = productHref(productId)}
 		{#if href}<a class="btn mt-4 btn-primary btn-sm" {href}>Open {PRODUCT_LABEL[productId]}</a>{/if}
 	{:else if node && path}
-		<nav aria-label="Where this sits" class="text-xs text-base-content/75">
+		<nav aria-label="Where this sits" class="text-xs text-base-content/80">
 			{#each path.slice(1, -1) as p (p.id)}
 				<button class="text-primary hover:underline" onclick={() => onselect(p.id)}>{p.name}</button
 				>
 				<span aria-hidden="true"> / </span>
 			{/each}
 		</nav>
-		<h3 class="mt-2 text-lg leading-snug font-bold">{node.name}</h3>
-		<p class="map-label text-xs text-base-content/75">{LEVEL_LABEL[node.level]}</p>
+		<h3 class="subsection-title mt-2">{node.name}</h3>
+		<p class="map-label text-xs text-base-content/80">{LEVEL_LABEL[node.level]}</p>
 		<div class="mt-2 flex flex-wrap gap-1.5">
 			{#if node.missing}
 				<span class="{tag} border-warning bg-warning text-warning-content"
@@ -129,26 +129,26 @@
 		{#if node.description}<p class="mt-3">{node.description}</p>{/if}
 
 		<dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-			{#if node.units}<dt class="text-base-content/75">Units</dt>
+			{#if node.units}<dt class="text-base-content/80">Units</dt>
 				<dd>{node.units}</dd>{/if}
-			{#if node.years}<dt class="text-base-content/75">Years</dt>
+			{#if node.years}<dt class="text-base-content/80">Years</dt>
 				<dd>{node.years}</dd>{/if}
-			{#if node.granularity}<dt class="text-base-content/75">Level of detail</dt>
+			{#if node.granularity}<dt class="text-base-content/80">Level of detail</dt>
 				<dd>{node.granularity}</dd>{/if}
 			{#if a && (node.children?.length || node.count)}
-				<dt class="text-base-content/75">Documents</dt>
+				<dt class="text-base-content/80">Documents</dt>
 				<dd>
 					{a.docs.toLocaleString()}{a.docsUsed ? ` (${a.docsUsed.toLocaleString()} used)` : ''}
 				</dd>
 			{/if}
-			{#if a?.files}<dt class="text-base-content/75">Downloaded</dt>
+			{#if a?.files}<dt class="text-base-content/80">Downloaded</dt>
 				<dd>
 					{a.files.toLocaleString()} file{a.files === 1 ? '' : 's'} · {bytesLabel(a.bytes)}
 				</dd>{/if}
-			{#if a?.pages}<dt class="text-base-content/75">PDF pages</dt>
+			{#if a?.pages}<dt class="text-base-content/80">PDF pages</dt>
 				<dd>{a.pages.toLocaleString()}</dd>{/if}
 			{#if a && !node.children?.length && dominantFormat(node, a) === 'PNG'}
-				<dt class="text-base-content/75">Extraction</dt>
+				<dt class="text-base-content/80">Extraction</dt>
 				<dd>Typed in by hand from images</dd>
 			{/if}
 		</dl>
@@ -219,7 +219,7 @@
 						<button
 							class="text-left text-primary hover:underline {c.used
 								? ''
-								: 'text-base-content/75 italic'}"
+								: 'text-base-content/80 italic'}"
 							onclick={() => onselect(c.id)}>{c.name}</button
 						>
 					</li>
@@ -245,13 +245,13 @@
 				><span class="sr-only">(opens in a new tab)</span></a
 			>
 			{#if node.verified === false}
-				<p class="mt-1 text-xs text-base-content/75">
+				<p class="mt-1 text-xs text-base-content/80">
 					Link not verified automatically: the site blocks scripted requests.
 				</p>
 			{/if}
 		{/if}
 	{:else}
-		<p class="text-base-content/75">
+		<p class="text-base-content/80">
 			Select any circle on the map, or one of this site’s page names on its right, to see what the
 			source is, what format and units it uses, and which figures here rely on it.
 		</p>

@@ -59,7 +59,7 @@
 		<section aria-labelledby="flowlist-{ci}">
 			<h2
 				id="flowlist-{ci}"
-				class="flex items-baseline justify-between gap-2 border-b border-base-content pb-1 text-lg font-semibold"
+				class="section-title flex items-baseline justify-between gap-2 border-b border-base-content pb-1"
 			>
 				<span>{TITLES[Math.min(ci, TITLES.length - 1)]}</span>
 				<span class="text-base font-semibold tabular-nums">{money(colTotal)}</span>

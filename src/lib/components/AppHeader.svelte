@@ -140,7 +140,7 @@
 		</nav>
 
 		<div class="ml-auto flex items-center sm:gap-1">
-			<span class="map-label hidden pr-2 text-xs text-base-content/75 2xl:inline"
+			<span class="map-label hidden pr-2 text-xs text-base-content/80 2xl:inline"
 				>{ds.meta.fiscalYear} {ds.meta.publication}</span
 			>
 			<button
@@ -171,7 +171,7 @@
 				>
 					{@render slidersIcon()}
 					<span>View</span>
-					<span class="text-base-content/75 normal-case xl:max-2xl:hidden"
+					<span class="text-base-content/80 normal-case xl:max-2xl:hidden"
 						>{ds.meta.years[settings.year]} · {fundOption.label}</span
 					>
 				</button>
@@ -314,7 +314,7 @@
 					<option value={f.v}>{f.label}</option>
 				{/each}
 			</select>
-			<p id="{p}-fund-hint" class="mt-1 text-xs text-base-content/75">{fundOption.hint}</p>
+			<p id="{p}-fund-hint" class="mt-1 text-xs text-base-content/80">{fundOption.hint}</p>
 		</div>
 
 		<fieldset>

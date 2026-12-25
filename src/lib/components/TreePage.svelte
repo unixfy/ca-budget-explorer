@@ -19,7 +19,7 @@
 	const TREE_LABEL: Record<TreeName, string> = {
 		expenditures: 'Spending',
 		revenues: 'Revenue',
-		bytype: 'Spending by purpose'
+		bytype: 'By purpose'
 	};
 
 	const node = $derived(trail[trail.length - 1]);
@@ -95,7 +95,7 @@
 		{/if}
 		{@const chars = tree === 'bytype' ? charRows(n) : []}
 		{#if chars.length > 1 || (chars.length && n.kind !== 'root')}
-			<section class="atlas-inset p-3">
+			<section class="atlas-inset p-4">
 				<h2 class="map-label mb-2 text-xs">How it’s paid</h2>
 				<dl class="space-y-1">
 					{#each chars as c (c.k)}
@@ -104,7 +104,7 @@
 							<span class="dot-leader" aria-hidden="true"></span>
 							<dd class="text-right font-semibold whitespace-nowrap tabular-nums">
 								{money(c.v)}{#if c.share != null && chars.length > 1}
-									<span class="font-normal text-base-content/75"> · {pct(c.share, 0)}</span>{/if}
+									<span class="font-normal text-base-content/80"> · {pct(c.share, 0)}</span>{/if}
 							</dd>
 						</div>
 					{/each}
@@ -126,7 +126,17 @@
 				class="map-label flex min-h-11 w-full items-center justify-between bg-primary px-3 text-sm text-primary-content no-underline hover:brightness-110"
 				href={routes.department(ds.fy, ds.pit, dep.detailRef!, focusOf(dep))}
 			>
-				{focusOf(dep) ? 'See this program in the department →' : 'Full department detail →'}
+				{focusOf(dep) ? 'See this program in the department' : 'Full department detail'}
+				<svg
+					aria-hidden="true"
+					viewBox="0 0 16 16"
+					class="size-4 shrink-0"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg
+				>
 			</a>
 		{:else if detail && n.kind !== 'department'}
 			<section class="border-t border-base-content pt-3">
@@ -135,7 +145,7 @@
 					class="font-semibold text-primary"
 					href={routes.department(ds.fy, ds.pit, detail.orgCode, n.id)}>{detail.name}</a
 				>
-				<span class="text-base-content/75">({money(detail.totals.amounts.by)})</span>
+				<span class="text-base-content/80">({money(detail.totals.amounts.by)})</span>
 				<p class="mt-1 text-xs text-base-content/80">
 					See funding by fund and appropriation item, categories, and projects.
 				</p>

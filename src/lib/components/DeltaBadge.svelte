@@ -33,7 +33,7 @@
 		{#if mode === 'abs'}{money(d.abs, { sign: true })}{/if}
 	</span>
 {:else if settings.hasCompare}
-	<span class="text-xs text-base-content/70"
+	<span class="text-xs text-base-content/80"
 		><span aria-hidden="true">—</span><span class="sr-only">no comparison</span></span
 	>
 {/if}

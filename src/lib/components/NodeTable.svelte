@@ -113,7 +113,7 @@
 		class="table table-sm [&_tbody_tr]:border-base-300 [&_tfoot]:border-t [&_tfoot]:border-base-content [&_tfoot_th]:text-base-content"
 	>
 		{#if caption || kindHelp}
-			<caption class={kindHelp ? 'px-3 py-2 text-left text-xs text-base-content/75' : 'sr-only'}>
+			<caption class={kindHelp ? 'px-3 py-2 text-left text-xs text-base-content/80' : 'sr-only'}>
 				{#if caption}<span class="sr-only">{caption}. </span>{/if}
 				{#if kindHelp}<span
 						><strong class="font-semibold text-base-content/80">{kindLabel}:</strong>
@@ -164,7 +164,7 @@
 								<span>{n.name}</span>
 							{/if}
 							{#if n.code}<span
-									class="hidden font-map text-xs text-base-content/70 tabular-nums sm:inline"
+									class="hidden font-map text-xs text-base-content/80 tabular-nums sm:inline"
 									title="Budget code">{n.code}</span
 								>{/if}
 						</div>
@@ -173,7 +173,7 @@
 						<td
 							class="{yearCls(y)} tabular-nums {y === settings.year
 								? 'font-semibold'
-								: 'text-base-content/75'}"
+								: 'text-base-content/80'}"
 							title={moneyFull(val(n, y))}
 						>
 							{money(val(n, y))}
@@ -199,7 +199,7 @@
 				</tr>
 			{:else}
 				<tr
-					><td colspan={colCount} class="text-center text-base-content/75"
+					><td colspan={colCount} class="text-center text-base-content/80"
 						>No line items below this level.</td
 					></tr
 				>

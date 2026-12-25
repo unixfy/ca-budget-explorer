@@ -51,6 +51,8 @@
 		storageKey?: string;
 		/** compact: embedded under another page's h1, so headings start at h2 */
 		compact?: boolean;
+		/** compact: heading at the root, where the node's own name would repeat the h1 */
+		rootTitle?: string;
 		/** data product for the source chip's "How we built this" link */
 		product?: string;
 		/** dataset, for the source chip (defaults to the current route's params) */
@@ -73,6 +75,7 @@
 		fallbackSources = [],
 		storageKey = 'cabx:view',
 		compact = false,
+		rootTitle,
 		product,
 		fy = page.params.fy ?? '',
 		pit = page.params.pointInTime ?? '',
@@ -145,6 +148,14 @@
 	);
 	const value = $derived(valueOf(node, settings.year, settings.fund));
 	const parentValue = $derived(parent ? valueOf(parent, settings.year, settings.fund) : null);
+	/** The department page above already shows its fund split and positions. */
+	const atCompactRoot = $derived(compact && !parent);
+	/** Revenue trees hold General Fund and special fund money only, whatever the filter adds. */
+	const fundsShown = $derived(
+		tree === 'revenues' && (settings.fund === 'all' || settings.fund === 'state')
+			? 'General Fund + special funds'
+			: fundFilterLabel(settings.fund)
+	);
 	const hasKids = $derived(!!node.children?.length);
 	const fundUnknown = $derived(settings.fund !== 'all' && !node.byFundType);
 
@@ -205,51 +216,56 @@
 </script>
 
 <section class="space-y-6" onkeydowncapture={noteKey}>
-	<Breadcrumbs
-		{trail}
-		hrefFor={crumbHref}
-		onpick={crumbHref ? undefined : (i) => navigate(trail.slice(0, i + 1))}
-		prefix={prefixCrumbs}
-		label={compact ? 'Path within this department' : 'Breadcrumb'}
-		pageOf={index ? pageOf : undefined}
-		rootLabel={index ? treeLabel : undefined}
-	/>
+	<!-- at a root the path would only repeat the page tab -->
+	{#if parent || prefixCrumbs.length}
+		<Breadcrumbs
+			{trail}
+			hrefFor={crumbHref}
+			onpick={crumbHref ? undefined : (i) => navigate(trail.slice(0, i + 1))}
+			prefix={prefixCrumbs}
+			label={compact ? 'Path within this department' : 'Breadcrumb'}
+			pageOf={index ? pageOf : undefined}
+			rootLabel={index ? treeLabel : undefined}
+		/>
+	{/if}
 
 	<header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
 		<div class="min-w-0">
 			{#if !compact}
-				<PageTab page={pageNo} label={trail.length > 1 ? node.name : treeLabel} class="mb-4" />
+				<PageTab page={pageNo} label={parent ? KIND_LABEL[node.kind] : treeLabel} />
 			{/if}
 			<svelte:element
 				this={compact ? 'h2' : 'h1'}
 				bind:this={heading}
 				tabindex="-1"
-				class="leading-tight font-bold tracking-tight text-balance outline-none {compact
-					? 'text-2xl md:text-3xl'
-					: 'text-3xl md:text-5xl'}"
+				class="outline-none {compact ? 'section-title' : 'page-title'}"
 				title={node.code ? `${KIND_LABEL[node.kind]} code ${node.code}` : undefined}
 			>
-				{node.name}
+				{compact && !parent && rootTitle ? rootTitle : node.name}
 			</svelte:element>
 			{#if parent && parent.kind !== 'root'}
-				<p class="mt-1 text-sm text-base-content/75" title={kindHelp}>
-					{KIND_LABEL[node.kind]} in {parent.name}
+				<p class="mt-1 text-sm text-base-content/80" title={kindHelp}>
+					Part of {parent.name}
 				</p>
 			{/if}
 			<div class="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
 				<span
-					class="text-4xl font-semibold tracking-tight tabular-nums md:text-5xl"
+					class="font-semibold tracking-tight tabular-nums {compact
+						? 'text-2xl md:text-3xl'
+						: 'text-4xl md:text-5xl'}"
 					title={moneyFull(value)}
 				>
 					{money(value)}
 				</span>
 				<span class="text-sm text-base-content/80">
-					{years[settings.year]} · {fundFilterLabel(settings.fund)}
+					{years[settings.year]} · {fundsShown}
 				</span>
 				<DeltaBadge from={valueOf(node, settings.compare, settings.fund)} to={value} mode="both" />
 				{#if parentValue}
 					<span class="text-sm text-base-content/80"
-						>{pct((value ?? 0) / parentValue)} of {parent?.name}</span
+						>{pct((value ?? 0) / parentValue)} of {parent?.kind === 'root'
+							? 'the total'
+							: parent?.name}</span
 					>
 				{/if}
 			</div>
@@ -332,7 +348,7 @@
 							upLabel={parent?.name}
 						/>
 						<p class="pt-2 text-xs text-base-content/80">
-							Select a ring segment to see what’s inside; the centre goes back up. Keyboard: arrow
+							Select a ring segment to see what’s inside; the center goes back up. Keyboard: arrow
 							keys move between segments, Enter opens, Esc goes up.
 						</p>
 					{:else}
@@ -379,7 +395,7 @@
 					refOf={index ? refOfNode : undefined}
 				/>
 			{:else}
-				<div class="atlas-inset p-5">
+				<div class="atlas-inset p-4">
 					<p class="max-w-prose text-sm">
 						This is the most detailed level the budget publishes for {node.name}; there is no
 						further breakdown. The bars show its amount in each of the three budget years.
@@ -391,8 +407,8 @@
 		</div>
 
 		<aside class="space-y-6 text-sm" aria-label="On this page">
-			{#if node.byFundType && Object.values(node.byFundType).some((t) => (t?.[settings.year] ?? 0) > 0)}
-				<section class="atlas-inset p-3">
+			{#if !atCompactRoot && node.byFundType && Object.values(node.byFundType).some((t) => (t?.[settings.year] ?? 0) > 0)}
+				<section class="atlas-inset p-4">
 					<h2 class="map-label mb-2 text-xs">By fund type</h2>
 					<FundMix byFundType={node.byFundType} />
 				</section>
@@ -441,7 +457,7 @@
 					<p>{node.description}</p>
 				</section>
 			{/if}
-			{#if node.positions}
+			{#if node.positions && !atCompactRoot}
 				<section class="border-t border-base-content pt-3">
 					<h2 class="map-label mb-1 text-xs">Staff positions</h2>
 					<p class="text-xl font-semibold tabular-nums">

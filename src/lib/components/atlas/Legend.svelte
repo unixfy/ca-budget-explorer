@@ -18,7 +18,7 @@
 	let { title = 'Legend', items, children, class: klass = '' }: Props = $props();
 </script>
 
-<section class="atlas-inset p-3 text-sm {klass}" aria-label={title}>
+<section class="atlas-inset p-4 text-sm {klass}" aria-label={title}>
 	<h2 class="map-label mb-2 text-xs">{title}</h2>
 	<ul class="space-y-1.5">
 		{#each items as it (it.label)}
@@ -48,7 +48,7 @@
 				</svg>
 				<span>
 					{it.label}
-					{#if it.note}<span class="block text-xs text-base-content/75">{it.note}</span>{/if}
+					{#if it.note}<span class="block text-xs text-base-content/80">{it.note}</span>{/if}
 				</span>
 			</li>
 		{/each}

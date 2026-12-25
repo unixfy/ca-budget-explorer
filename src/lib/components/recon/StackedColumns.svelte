@@ -115,7 +115,7 @@
 					{#if s.hatch}<rect x="0.5" y="0.5" width="11" height="11" fill="url(#{pid})" />{/if}
 					<rect x="0.5" y="0.5" width="11" height="11" fill="none" stroke={casing} />
 				</svg>
-				<span class="text-base-content/85">{s.label}</span>
+				<span class="text-base-content/80">{s.label}</span>
 			</li>
 		{/each}
 	</ul>

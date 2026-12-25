@@ -36,7 +36,7 @@
 
 <footer class="mt-10 border-t border-base-content">
 	<div
-		class="mx-auto grid max-w-screen-2xl gap-x-10 gap-y-3 px-4 py-6 text-sm text-base-content/85 md:grid-cols-[minmax(0,1fr)_auto]"
+		class="mx-auto grid max-w-screen-2xl gap-x-10 gap-y-3 px-4 py-6 text-sm text-base-content/80 md:grid-cols-[minmax(0,1fr)_auto]"
 	>
 		<div class="max-w-prose space-y-2">
 			<p class="map-label text-xs text-base-content">California Budget Explorer</p>
@@ -49,7 +49,7 @@
 				An independent explorer built from official State of California budget publications. Not
 				affiliated with or endorsed by the State.
 			</p>
-			<p class="text-xs text-base-content/75">
+			<p class="text-xs text-base-content/80">
 				{published}. Amounts in the source are in thousands of dollars and are shown rounded. Page
 				numbers and map squares belong to this explorer; official page numbers appear in each source
 				citation.
@@ -59,7 +59,7 @@
 			<p>
 				<a class="text-primary" href={routes.sources(ds.fy, ds.pit)}>Where the numbers come from</a>
 			</p>
-			<p class="text-xs text-base-content/75">
+			<p class="text-xs text-base-content/80">
 				Data last updated {new Date(updated).toLocaleDateString('en-US', {
 					dateStyle: 'medium'
 				})}

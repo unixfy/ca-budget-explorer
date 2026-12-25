@@ -325,10 +325,10 @@
 {#snippet cite(q: Quote | undefined)}
 	{#if q}
 		<figure class="mt-3 border-l border-base-300 pl-3">
-			<blockquote class="text-sm leading-relaxed text-base-content/85 italic">
+			<blockquote class="text-sm leading-relaxed text-base-content/80 italic">
 				“{q.text}”
 			</blockquote>
-			<figcaption class="mt-1 text-xs text-base-content/75">
+			<figcaption class="mt-1 text-xs text-base-content/80">
 				—
 				<a
 					class="text-primary"
@@ -344,9 +344,9 @@
 {#if !r}
 	<section class="mx-auto max-w-2xl py-16 text-center">
 		<PageTab label="Does it add up?" />
-		<h1 class="mt-4 text-3xl font-bold tracking-tight md:text-5xl">Checking our totals</h1>
+		<h1 class="page-title">Checking our totals</h1>
 		{#if ds.meta.noRevenueStatement}
-			<p class="mt-4 text-base-content/85">
+			<p class="mt-4 text-base-content/80">
 				The May Revision doesn’t include the Department of Finance’s summary tables, the statewide
 				totals this page checks the explorer against, so there is nothing to check for it.
 			</p>
@@ -360,7 +360,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="mt-4 text-base-content/85">
+			<p class="mt-4 text-base-content/80">
 				The totals check for the {ds.meta.fiscalYear}
 				{ds.meta.publication} budget isn’t ready yet. It will check this explorer’s totals against the
 				Department of Finance’s summary tables once they have been compared.
@@ -384,10 +384,8 @@
 	{@const by = r.generalFund.years.by}
 	<header class="max-w-3xl">
 		<PageTab label="Does it add up?" />
-		<h1 class="mt-4 text-3xl font-bold tracking-tight text-balance md:text-5xl">
-			Checking our totals
-		</h1>
-		<p class="mt-3 text-lg leading-relaxed text-balance">
+		<h1 class="page-title">Checking our totals</h1>
+		<p class="lead">
 			Do this explorer’s numbers match the State’s own published figures? This page checks them for
 			the {r.years.by}
 			{r.publication} Budget, explains why different publications show different totals, and shows how
@@ -396,9 +394,9 @@
 	</header>
 
 	<!-- ───────────── The audit, first ───────────── -->
-	<section id="audit" class="atlas-inset mt-6 max-w-4xl p-4 sm:p-5" aria-labelledby="audit-h">
-		<h2 id="audit-h" class="text-xl font-bold">Does it add up?</h2>
-		<p class="mt-1 text-sm leading-relaxed text-base-content/85">
+	<section id="audit" class="atlas-inset mt-6 max-w-4xl p-4" aria-labelledby="audit-h">
+		<h2 id="audit-h" class="section-title">How the checks came out</h2>
+		<p class="mt-1 text-sm leading-relaxed text-base-content/80">
 			We recompute {r.checks.length} totals from the Department of Finance’s printed tables and compare
 			them with this explorer and with the budget summary. Nothing is adjusted to make them match.
 		</p>
@@ -425,12 +423,12 @@
 
 	<!-- ───────────── Which total? ───────────── -->
 	{#if r.allFunds.state != null}
-		<section id="totals" class="mt-8 max-w-4xl" aria-labelledby="totals-h">
-			<h2 id="totals-h" class="text-xl font-bold">Which spending total?</h2>
-			<p class="mt-1 text-sm leading-relaxed text-base-content/85">
+		<section id="totals" class="mt-12 border-t border-base-content pt-6" aria-labelledby="totals-h">
+			<h2 id="totals-h" class="section-title">Which spending total?</h2>
+			<p class="mt-1 text-sm leading-relaxed text-base-content/80">
 				You’ll see different totals for {r.years.by} spending. Each is correct; they count different things.
 			</p>
-			<dl class="mt-4 space-y-3 text-sm leading-relaxed">
+			<dl class="mt-4 max-w-4xl space-y-3 text-sm leading-relaxed">
 				<div class="grid grid-cols-1 gap-x-4 sm:grid-cols-[8rem_1fr]">
 					<dt class="text-xl font-bold tabular-nums" title={moneyFull(r.allFunds.state)}>
 						{money(r.allFunds.state)}
@@ -466,9 +464,9 @@
 							<strong>“All funds” on ebudget.ca.gov:</strong> also adds
 							{#if r.allFunds.reimbursements != null}{money(r.allFunds.reimbursements)} of
 								<em>reimbursements</em> (one department paying another, so the money was already counted
-								where it started){/if}{#if r.allFunds.reimbursements != null && r.allFunds.nongovernmental != null}
-								and{/if}
-							{#if r.allFunds.nongovernmental != null}{money(r.allFunds.nongovernmental)} of
+								where it started){/if}
+							{#if r.allFunds.nongovernmental != null}{#if r.allFunds.reimbursements != null}and{/if}
+								{money(r.allFunds.nongovernmental)} of
 								<em>nongovernmental cost funds</em> (money the State holds or passes through for others,
 								such as pension trusts, universities’ own funds and local property tax){/if}. Some
 							of those dollars are counted twice, so this explorer leaves them out.
@@ -478,7 +476,7 @@
 			</dl>
 			{#if allParts.length && r.allFunds.ebudgetAllFunds}
 				<div
-					class="mt-4 flex h-7 w-full gap-px overflow-hidden border border-base-content bg-base-content"
+					class="mt-4 flex h-7 w-full max-w-4xl gap-px overflow-hidden border border-base-content bg-base-content"
 					role="img"
 					aria-label="All funds composition: {allParts
 						.map((p) => `${p.l} ${money(p.v)}${p.counted ? '' : ' (left out)'}`)
@@ -496,7 +494,7 @@
 						></div>
 					{/each}
 				</div>
-				<ul class="mt-2 grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
+				<ul class="mt-2 grid max-w-4xl grid-cols-1 gap-1 text-xs sm:grid-cols-2">
 					{#each allParts as p (p.l)}
 						<li class="flex items-center gap-1.5">
 							<span
@@ -518,45 +516,47 @@
 	{/if}
 
 	<!-- ───────────── Terms ───────────── -->
-	<section class="mt-8 max-w-4xl" aria-labelledby="terms-h">
-		<h2 id="terms-h" class="text-lg font-bold">Terms used on this page</h2>
-		<dl class="mt-2 grid grid-cols-1 gap-x-8 gap-y-2 text-sm leading-relaxed md:grid-cols-2">
+	<section class="mt-12 border-t border-base-content pt-6" aria-labelledby="terms-h">
+		<h2 id="terms-h" class="section-title">Terms used on this page</h2>
+		<dl
+			class="mt-3 grid max-w-4xl grid-cols-1 gap-x-8 gap-y-2 text-sm leading-relaxed md:grid-cols-2"
+		>
 			<div>
 				<dt class="inline font-semibold">Schedules 1, 8, 9 and 10:</dt>
-				<dd class="inline text-base-content/85">
+				<dd class="inline text-base-content/80">
 					summary tables the Department of Finance publishes with each budget: 1 is the overall
 					summary, 8 lists revenue, 9 lists spending, and 10 shows each fund’s balance.
 				</dd>
 			</div>
 			<div>
 				<dt class="inline font-semibold">General Fund:</dt>
-				<dd class="inline text-base-content/85">
+				<dd class="inline text-base-content/80">
 					the State’s main account, paid for mostly by income, sales and corporation taxes.
 				</dd>
 			</div>
 			<div>
 				<dt class="inline font-semibold">Encumbrances:</dt>
-				<dd class="inline text-base-content/85">
+				<dd class="inline text-base-content/80">
 					money already promised to contracts and orders that haven’t been paid yet, so it can’t be
 					spent on anything else.
 				</dd>
 			</div>
 			<div>
 				<dt class="inline font-semibold">SFEU (Special Fund for Economic Uncertainties):</dt>
-				<dd class="inline text-base-content/85">
+				<dd class="inline text-base-content/80">
 					the General Fund’s flexible reserve. A positive SFEU at year end is how the State defines
 					a balanced budget.
 				</dd>
 			</div>
 			<div>
 				<dt class="inline font-semibold">BSA (Budget Stabilization Account):</dt>
-				<dd class="inline text-base-content/85">
+				<dd class="inline text-base-content/80">
 					the constitutional Rainy Day Fund, which can only be drawn in a budget emergency.
 				</dd>
 			</div>
 			<div>
 				<dt class="inline font-semibold">PSSSA (Public School System Stabilization Account):</dt>
-				<dd class="inline text-base-content/85">
+				<dd class="inline text-base-content/80">
 					a reserve for schools and community colleges, used when their guaranteed funding falls.
 				</dd>
 			</div>
@@ -564,25 +564,23 @@
 	</section>
 
 	<!-- ───────────── Why numbers differ ───────────── -->
-	<section class="mt-8" aria-labelledby="why-h">
-		<h2 id="why-h" class="text-xl font-bold">Why the numbers don’t match</h2>
-		<p class="text-sm text-base-content/85">
+	<section class="mt-12 border-t border-base-content pt-6" aria-labelledby="why-h">
+		<h2 id="why-h" class="section-title">Why the numbers don’t match</h2>
+		<p class="mt-1 text-sm text-base-content/80">
 			{countWord(r.differences.length)}
 			{r.differences.length === 1 ? 'reason' : 'reasons'} totals differ between tables, pages and publications.
 		</p>
 		<div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
 			{#each r.differences as d (d.id)}
-				<article
-					class="flex flex-col border-t border-base-content !p-0 p-4 px-0 !pt-4 pt-4 pb-0 text-sm"
-				>
-					<h3 class="leading-snug font-semibold">{d.title}</h3>
-					<p class="mt-1 text-xs text-base-content/75">{toneLabel[d.tone]}</p>
+				<article class="flex flex-col border-t border-base-content pt-4 text-sm">
+					<h3 class="item-title">{d.title}</h3>
+					<p class="mt-1 text-xs text-base-content/80">{toneLabel[d.tone]}</p>
 					{#if d.amount != null}
 						<div class="mt-2 text-xl font-bold tabular-nums" title={moneyFull(d.amount)}>
 							{money(d.amount)}
 						</div>
 					{/if}
-					<p class="mt-1 flex-1 leading-relaxed text-base-content/85">{d.body}</p>
+					<p class="mt-1 flex-1 leading-relaxed text-base-content/80">{d.body}</p>
 					<div class="mt-2"><SourceList sources={d.sources} compact title="Source" /></div>
 				</article>
 			{/each}
@@ -592,18 +590,17 @@
 	<!-- ───────────── Checks ───────────── -->
 	<section
 		id="checks"
-		class="mt-8 border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0 text-sm"
+		class="mt-12 border-t border-base-content pt-6 text-sm"
 		aria-labelledby="chk-h"
 	>
-		<h2 id="chk-h" class="text-lg font-bold">Every check</h2>
-		<p class="mt-1 text-base-content/85">
+		<h2 id="chk-h" class="section-title">Every check</h2>
+		<p class="mt-1 text-base-content/80">
 			{tied.length} of {r.checks.length} match.
-			{#if explained.length}{explained.length} differ, and documented causes account for the whole difference.{/if}
 			{#if failed.length}{failed.length} differ for reasons not yet found.{/if}
 		</p>
 		{#if explained.length}
-			<h3 class="mt-4 font-semibold">Explained differences</h3>
-			<p class="mt-1 text-xs text-base-content/75">
+			<h3 class="item-title mt-4">Explained differences</h3>
+			<p class="mt-1 text-xs text-base-content/80">
 				The two official sources genuinely disagree (or measure slightly different things). The
 				documented causes below account for the whole difference; nothing is adjusted to make the
 				numbers match.
@@ -612,14 +609,14 @@
 				{#each explained as c (c.id)}
 					<li class="border-t border-base-300 py-3">
 						<div class="font-semibold">{plainText(c.label)}</div>
-						<div class="text-base-content/85 tabular-nums">
+						<div class="text-base-content/80 tabular-nums">
 							Expected {moneyFull(c.expected)}, found {moneyFull(c.actual)} (difference {money(
 								c.difference,
 								{ sign: true }
 							)})
 						</div>
 						{#if c.explanation}
-							<p class="mt-1 text-xs leading-relaxed text-base-content/85">
+							<p class="mt-1 text-xs leading-relaxed text-base-content/80">
 								{plainText(c.explanation.summary)}
 							</p>
 							<ul class="mt-2 space-y-2 border-l border-base-300 pl-3">
@@ -629,7 +626,7 @@
 											{plainText(it.label)}
 											<span class="tabular-nums">({money(it.amount, { sign: true })})</span>
 										</div>
-										<p class="mt-0.5 leading-relaxed text-base-content/85">{plainText(it.cause)}</p>
+										<p class="mt-0.5 leading-relaxed text-base-content/80">{plainText(it.cause)}</p>
 										<div class="mt-1">
 											<SourceList sources={it.sources} compact title="Sources" />
 										</div>
@@ -637,7 +634,7 @@
 								{/each}
 							</ul>
 						{/if}
-						{#if c.note}<div class="mt-1 text-xs text-base-content/75">
+						{#if c.note}<div class="mt-1 text-xs text-base-content/80">
 								{plainText(c.note)}
 							</div>{/if}
 					</li>
@@ -645,20 +642,20 @@
 			</ul>
 		{/if}
 		{#if failed.length}
-			<h3 class="mt-4 font-semibold">Unexplained differences</h3>
+			<h3 class="item-title mt-4">Unexplained differences</h3>
 			<ul class="mt-2 space-y-2">
 				{#each failed as c (c.id)}
 					<li class="bg-secondary/20 p-3">
 						<div class="font-semibold">{plainText(c.label)}</div>
-						<div class="text-base-content/85 tabular-nums">
+						<div class="text-base-content/80 tabular-nums">
 							Expected {moneyFull(c.expected)}, found {moneyFull(c.actual)} (difference {money(
 								c.difference,
 								{ sign: true }
 							)})
 						</div>
-						{#if c.note}<div class="text-xs text-base-content/75">{plainText(c.note)}</div>{/if}
+						{#if c.note}<div class="text-xs text-base-content/80">{plainText(c.note)}</div>{/if}
 						{#if c.explanation}
-							<div class="text-xs text-base-content/75">
+							<div class="text-xs text-base-content/80">
 								Documented causes cover {money(c.difference - c.explanation.unexplained, {
 									sign: true
 								})}; {money(c.explanation.unexplained, { sign: true })} is unexplained.
@@ -669,10 +666,10 @@
 			</ul>
 		{/if}
 		<details class="mt-3">
-			<summary class="cursor-pointer font-semibold">All {r.checks.length} checks</summary>
+			<summary class="disclosure">All {r.checks.length} checks</summary>
 			<div class="overflow-x-auto">
 				<table class="table mt-2 table-xs">
-					<caption class="text-left text-xs text-base-content/75"
+					<caption class="text-left text-xs text-base-content/80"
 						>Amounts in thousands of dollars</caption
 					>
 					<thead
@@ -702,15 +699,15 @@
 	</section>
 
 	<!-- ───────────── The General Fund in detail ───────────── -->
-	<section class="mt-12 max-w-4xl border-t border-base-300 pt-8" aria-labelledby="gf-h">
-		<h2 id="gf-h" class="text-2xl font-bold">The General Fund in detail</h2>
-		<p class="mt-2 leading-relaxed text-base-content/85">{r.problem.summary}</p>
+	<section class="mt-12 border-t border-base-content pt-6" aria-labelledby="gf-h">
+		<h2 id="gf-h" class="section-title">The General Fund in detail</h2>
+		<p class="mt-2 max-w-prose leading-relaxed text-base-content/80">{r.problem.summary}</p>
 	</section>
 
 	<section class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="General Fund key figures">
 		{#each [{ k: 'Revenues & transfers', v: by.revenuesAndTransfers, c: C.revenue, d: 'General Fund, Schedule 1' }, { k: 'Spending', v: by.expenditures, c: C.spending, d: 'General Fund, Schedule 1' }, { k: 'Drawn from balance', v: by.beginningBalance - by.endingBalance, c: C.committed, d: `${money(by.beginningBalance)} → ${money(by.endingBalance)}` }, { k: 'Combined reserves', v: r.reserves.combined.by, c: C.bsa, d: r.reserves.withHolding.by !== r.reserves.combined.by ? `${money(r.reserves.withHolding.by)} incl. Surplus Holding` : 'BSA + PSSSA + SFEU' }] as s (s.k)}
-			<div class="border-t border-base-content !p-0 p-4 px-0 !pt-4 pt-4 pb-0">
-				<div class="flex items-center gap-2 text-sm font-semibold text-base-content/85">
+			<div class="border-t border-base-content pt-4">
+				<div class="flex items-center gap-2 text-sm font-semibold text-base-content/80">
 					<span
 						class="inline-block size-2.5 shrink-0 border border-base-content"
 						style:background={s.c}
@@ -719,20 +716,17 @@
 					{s.k}
 				</div>
 				<div class="mt-1 text-2xl font-bold tabular-nums" title={moneyFull(s.v)}>{money(s.v)}</div>
-				<div class="text-xs text-base-content/75">{s.d}</div>
+				<div class="text-xs text-base-content/80">{s.d}</div>
 			</div>
 		{/each}
 	</section>
 
 	<!-- ───────────── General Fund bridge ───────────── -->
-	<section
-		class="mt-6 border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0"
-		aria-labelledby="bridge-h"
-	>
+	<section class="mt-6 border-t border-base-content pt-4" aria-labelledby="bridge-h">
 		<div class="flex flex-wrap items-baseline justify-between gap-3">
 			<div>
-				<h2 id="bridge-h" class="text-xl font-bold">The General Fund, start to finish</h2>
-				<p class="text-sm text-base-content/75">
+				<h2 id="bridge-h" class="subsection-title">The General Fund, start to finish</h2>
+				<p class="text-sm text-base-content/80">
 					From the balance carried in, through revenue, transfers and spending, to the balance left
 					at year end.
 				</p>
@@ -762,7 +756,7 @@
 							class="inline-block size-3 border border-base-content"
 							style:background={l.c}
 							aria-hidden="true"
-						></span><span class="text-base-content/85">{l.l}</span>
+						></span><span class="text-base-content/80">{l.l}</span>
 					</li>
 				{/each}
 			</ul>
@@ -800,7 +794,7 @@
 		</div>
 		{#if g}
 			<details class="mt-4 text-sm">
-				<summary class="cursor-pointer font-semibold">Table view (thousands of dollars)</summary>
+				<summary class="disclosure">Table view (thousands of dollars)</summary>
 				<div class="overflow-x-auto">
 					<table class="table mt-2 table-sm">
 						<thead
@@ -829,9 +823,9 @@
 	</section>
 	<!-- ───────────── Reserves ───────────── -->
 	<section class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-5" aria-labelledby="res-h">
-		<div class="border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0 lg:col-span-3">
-			<h2 id="res-h" class="text-xl font-bold">Reserves over three years</h2>
-			<p class="mb-3 text-sm text-base-content/75">
+		<div class="border-t border-base-content pt-4 lg:col-span-3">
+			<h2 id="res-h" class="subsection-title">Reserves over three years</h2>
+			<p class="mb-3 text-sm text-base-content/80">
 				Balances at year end. The official “combined reserves” are
 				{money(r.reserves.combined.by)} in {r.years
 					.by}{#if r.reserves.withHolding.by !== r.reserves.combined.by}; with the Surplus Holding
@@ -846,24 +840,24 @@
 		</div>
 		<div class="space-y-3 lg:col-span-2">
 			{#each r.reserves.accounts as a (a.id)}
-				<article class="border-t border-base-content !p-0 p-4 px-0 !pt-4 pt-4 pb-0 text-sm">
+				<article class="border-t border-base-content pt-4 text-sm">
 					<div class="flex items-center gap-2">
 						<span
 							class="inline-block size-3 border border-base-content"
 							style:background={C[a.id]}
 							aria-hidden="true"
 						></span>
-						<h3 class="font-semibold">{a.name}</h3>
+						<h3 class="item-title">{a.name}</h3>
 						<span class="ml-auto font-bold tabular-nums" title={moneyFull(a.balance.by)}
 							>{money(a.balance.by)}</span
 						>
 					</div>
-					<p class="mt-1 text-xs leading-relaxed text-base-content/75">{a.description}</p>
+					<p class="mt-1 text-xs leading-relaxed text-base-content/80">{a.description}</p>
 					<dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
 						{#each YEARS as y (y)}
 							{#if a.change[y] != null}
 								<div>
-									<dt class="inline text-base-content/75">{r.years[y]}:</dt>
+									<dt class="inline text-base-content/80">{r.years[y]}:</dt>
 									<dd class="inline font-semibold tabular-nums">
 										{a.change[y] === 0
 											? 'no change'
@@ -879,17 +873,17 @@
 	</section>
 
 	<!-- ───────────── Problem → solutions ───────────── -->
-	<details class="mt-6 border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0">
-		<summary class="cursor-pointer">
-			<h2 id="prob-h" class="inline text-xl font-bold">The budget problem and how it was solved</h2>
-			<span class="mt-1 block text-sm text-base-content/75"
+	<details class="mt-6 border-t border-base-content pt-4">
+		<summary class="disclosure">
+			<h2 id="prob-h" class="subsection-title">The budget problem and how it was solved</h2>
+			<span class="w-full pl-6 text-sm font-normal text-base-content/80"
 				>January’s projected shortfall, the May Revision’s solutions, new revenue measures and
 				reserve actions, with quotes from the budget documents.</span
 			>
 		</summary>
 		<div class="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
 			<div>
-				<h3 class="font-semibold">January: a small gap now, a big one next year</h3>
+				<h3 class="item-title">January: a small gap now, a big one next year</h3>
 				{#if shortfall}
 					<p class="mt-1 text-sm leading-relaxed">
 						The Governor’s Budget found a <strong>{shortfall.printed}</strong> shortfall for
@@ -902,12 +896,12 @@
 					{@render cite(quote(shortfall.quoteId))}
 					{@render cite(quote(outDeficit?.quoteId))}
 				{:else}
-					<p class="mt-1 text-sm text-base-content/75">
+					<p class="mt-1 text-sm text-base-content/80">
 						The narrative for this publication does not state a shortfall.
 					</p>
 				{/if}
 				{#if contextFacts.length}
-					<h3 class="mt-5 font-semibold">What changed by May</h3>
+					<h3 class="item-title mt-5">What changed by May</h3>
 					<ul class="mt-2 space-y-2 text-sm">
 						{#each contextFacts as f (f.id)}
 							{@const q = quote(f.quoteId)}
@@ -918,7 +912,7 @@
 								<span
 									>{f.label}{#if q}
 										<a
-											class="link text-xs text-base-content/75 link-hover"
+											class="ml-1 link text-xs text-base-content/80 link-hover"
 											href={q.source.page ? `${q.source.url}#page=${q.source.page}` : q.source.url}
 											target="_blank"
 											rel="noopener noreferrer"
@@ -931,11 +925,11 @@
 				{/if}
 			</div>
 			<div>
-				<h3 class="font-semibold">
+				<h3 class="item-title">
 					Solutions for {r.problem.solutions[0]?.year ?? r.years.by}
 				</h3>
 				{#if solColumns.length && r.problem.solutions.length}
-					<p class="mb-2 text-sm text-base-content/75">
+					<p class="mb-2 text-sm text-base-content/80">
 						{money(r.problem.solutions.reduce((a, s) => a + s.amount, 0))} of solutions in the May Revision
 						against the January gap — the extra margin, with higher revenue, also funds the reserve deposits
 						and the Surplus Holding Account below.
@@ -954,7 +948,7 @@
 								<strong>{s.label} — {s.printed}.</strong>
 								{s.description}
 								{#if q}<a
-										class="link text-base-content/75 link-hover"
+										class="link text-base-content/80 link-hover"
 										href={q.source.page ? `${q.source.url}#page=${q.source.page}` : q.source.url}
 										target="_blank"
 										rel="noopener noreferrer"
@@ -963,9 +957,9 @@
 							</li>
 						{/each}
 					</ul>
-					<p class="mt-2 text-xs text-base-content/75">{r.problem.solutionsNote}</p>
+					<p class="mt-2 text-xs text-base-content/80">{r.problem.solutionsNote}</p>
 				{:else}
-					<p class="text-sm text-base-content/75">
+					<p class="text-sm text-base-content/80">
 						No solution categories were published for this budget.
 					</p>
 				{/if}
@@ -975,8 +969,8 @@
 		<div class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
 			{#if measColumns.length}
 				<div>
-					<h3 class="font-semibold">Enacted revenue measures, growing over time</h3>
-					<p class="mb-2 text-sm text-base-content/75">
+					<h3 class="item-title">Enacted revenue measures, growing over time</h3>
+					<p class="mb-2 text-sm text-base-content/80">
 						Most of the multi-year fix is revenue that is small in {r.years.by} and larger later — aimed
 						at the structural deficit rather than the budget year.
 					</p>
@@ -990,7 +984,7 @@
 				</div>
 			{/if}
 			<div>
-				<h3 class="font-semibold">Reserve actions</h3>
+				<h3 class="item-title">Reserve actions</h3>
 				<ul class="mt-2 space-y-2 text-sm">
 					{#each reserveFacts as f (f!.id)}
 						{@const q = quote(f!.quoteId)}
@@ -1000,7 +994,7 @@
 							<span
 								>{f!.label}{f!.year ? ` (${f!.year})` : ''}{#if q}
 									<a
-										class="link text-xs text-base-content/75 link-hover"
+										class="ml-1 link text-xs text-base-content/80 link-hover"
 										href={q.source.page ? `${q.source.url}#page=${q.source.page}` : q.source.url}
 										target="_blank"
 										rel="noopener noreferrer"
@@ -1019,7 +1013,7 @@
 		{#if r.plan.stages.length > 1}
 			{@const stages = r.plan.stages}
 			<div class="mt-8">
-				<h3 class="font-semibold">
+				<h3 class="item-title">
 					How the plan moved: January → May → June ({r.years.by}, General Fund)
 				</h3>
 				<div class="mt-2 overflow-x-auto">
@@ -1029,7 +1023,7 @@
 								<th></th>
 								{#each stages as s (s.pointInTime)}
 									<th class="text-right"
-										>{s.label}<br /><span class="text-xs font-normal text-base-content/75"
+										>{s.label}<br /><span class="text-xs font-normal text-base-content/80"
 											>{s.date.replace(/^\w+ on /, '')}</span
 										></th
 									>
@@ -1059,7 +1053,7 @@
 						</tbody>
 					</table>
 				</div>
-				<p class="mt-1 text-xs text-base-content/75">
+				<p class="mt-1 text-xs text-base-content/80">
 					{#each stages.filter((s) => s.transcribed) as s (s.pointInTime)}{s.label} figures are transcribed
 						from a printed chart (millions).
 					{/each}
@@ -1071,9 +1065,9 @@
 
 	<!-- ───────────── Other fund types ───────────── -->
 	<section class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2" aria-label="Other funds">
-		<div class="border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0 text-sm">
-			<h2 class="text-lg font-bold">Special funds: dedicated money, plus the reserves</h2>
-			<p class="mt-1 leading-relaxed text-base-content/85">
+		<div class="border-t border-base-content pt-4 text-sm">
+			<h2 class="subsection-title">Special funds: dedicated money, plus the reserves</h2>
+			<p class="mt-1 leading-relaxed text-base-content/80">
 				Special funds (gas taxes, fees, dedicated taxes) are spent on what they were raised for.
 				Because reserve accounts are special funds too, reserve deposits count as special-fund
 				revenue:
@@ -1098,14 +1092,14 @@
 			</table>
 			<div class="mt-3"><SourceList sources={r.specialFunds.sources} compact /></div>
 		</div>
-		<div class="border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0 text-sm">
-			<h2 class="text-lg font-bold">Federal and bond funds: spent, not raised</h2>
-			<p class="mt-1 leading-relaxed text-base-content/85">
+		<div class="border-t border-base-content pt-4 text-sm">
+			<h2 class="subsection-title">Federal and bond funds: spent, not raised</h2>
+			<p class="mt-1 leading-relaxed text-base-content/80">
 				{money(r.federalAndBond.federal.by)} in federal grants and {money(r.federalAndBond.bond.by)} of
 				bond-financed spending appear in total spending but in no state revenue schedule — they are paid
 				for by Washington and by borrowing.
 			</p>
-			<p class="mt-2 leading-relaxed text-base-content/85">
+			<p class="mt-2 leading-relaxed text-base-content/80">
 				They are why this explorer’s “State + federal funds” total is larger than the state-funds
 				figure. <a class="text-primary" href="#totals">Compare the totals</a>
 			</p>
@@ -1128,9 +1122,9 @@
 	/>
 
 	{#if notes.length}
-		<details class="mt-6 border-t border-base-content !p-0 p-5 px-0 !pt-4 pt-4 pb-0 text-sm">
-			<summary class="cursor-pointer font-bold">Notes on method</summary>
-			<ul class="mt-2 list-disc space-y-1 pl-5 leading-relaxed text-base-content/85">
+		<details class="mt-6 border-t border-base-content pt-4 text-sm">
+			<summary class="disclosure">Notes on method</summary>
+			<ul class="mt-2 list-disc space-y-1 pl-5 leading-relaxed text-base-content/80">
 				{#each notes as n, i (i)}<li>{n}</li>{/each}
 			</ul>
 		</details>

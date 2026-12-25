@@ -155,8 +155,8 @@
 <svelte:head><title>Search · California Budget Explorer</title></svelte:head>
 
 <PageTab label="Search" />
-<h1 class="mt-3 font-sans text-4xl font-bold tracking-tight sm:text-5xl">Search the budget</h1>
-<p class="mt-2 max-w-[65ch] text-base-content/80">
+<h1 class="page-title">Search the budget</h1>
+<p class="lead">
 	Every agency, department, program{ds.meta.noRevenueStatement
 		? ' and fund'
 		: ', fund and revenue source'}, with its amount and the page it’s on.
@@ -164,7 +164,7 @@
 
 <form onsubmit={submit} class="mt-5 flex max-w-2xl gap-2" role="search">
 	<label class="input w-full">
-		<span class="sr-only">Search the index</span>
+		<span class="sr-only">Search the budget</span>
 		<svg
 			aria-hidden="true"
 			viewBox="0 0 16 16"
@@ -239,9 +239,8 @@
 				>
 			</div>
 		</div>
-		<p class="mt-3 max-w-[65ch] text-sm text-base-content/80">
-			{countText} Each entry opens its page, which names the official source for the figure. Page numbers
-			belong to this explorer, not to any state document.
+		<p class="mt-3 max-w-prose text-sm text-base-content/80">
+			{countText} Each entry opens its page, which names the official source for the figure.
 		</p>
 
 		<div class="mt-2 max-w-4xl">
@@ -265,7 +264,7 @@
 						>
 							{#snippet detail()}
 								<span class="map-label text-xs">{KIND_LABEL[r.kind]}</span>{#if trail}<span
-										class="text-base-content/70"
+										class="text-base-content/80"
 										aria-hidden="true"
 									>
 										·
@@ -278,7 +277,7 @@
 		</div>
 	{:else}
 		<div class="atlas-inset mt-6 max-w-2xl p-4">
-			<p class="font-semibold">Nothing in the index matches “{q.trim()}”.</p>
+			<p class="font-semibold">Nothing matches “{q.trim()}”.</p>
 			<p class="mt-1 text-sm text-base-content/80">
 				Search looks for every word you type, so try fewer or shorter words, check the spelling, or
 				use a department or program name instead of an abbreviation.
@@ -296,7 +295,7 @@
 		</div>
 	{/if}
 {:else}
-	<p class="mt-6 max-w-[65ch] text-base-content/80">
+	<p class="mt-6 max-w-prose text-base-content/80">
 		Type a department, program, fund or tax, such as
 		{#each SUGGESTIONS.slice(0, 3) as s, i (s)}{i ? ', ' : ''}<button
 				class="text-primary underline underline-offset-2"

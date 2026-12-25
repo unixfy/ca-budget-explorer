@@ -98,7 +98,7 @@
 			const items = col.map((n) => {
 				const lines = wrapLabel(n.data.name, chars, 3);
 				const value = money(n.value);
-				const inline = lines[lines.length - 1].length + value.length + 1 <= chars + 6;
+				const inline = lines[lines.length - 1].length + value.length + 1 <= chars + 4;
 				const h = (lines.length + (inline ? 0 : 1)) * LINE;
 				return { id: n.id, y: (n.y0 + n.y1) / 2, h, lines, value, inline, x: left ? n.x0 : n.x1 };
 			});
@@ -344,7 +344,7 @@
 							{#each lab.lines as line, li (li)}
 								<tspan x={tx} y={lab.top + LINE * li + 12}
 									>{line}{#if li === lab.lines.length - 1 && lab.inline}
-										<tspan class="fill-base-content/75 tabular-nums" font-weight="500"
+										<tspan dx="4" class="fill-base-content/80 tabular-nums" font-weight="500"
 											>{lab.value}</tspan
 										>{/if}</tspan
 								>
@@ -354,7 +354,7 @@
 									x={tx}
 									y={lab.top + LINE * lab.lines.length + 12}
 									font-weight="500"
-									class="fill-base-content/75 tabular-nums">{lab.value}</tspan
+									class="fill-base-content/80 tabular-nums">{lab.value}</tspan
 								>
 							{/if}
 						</text>
@@ -367,7 +367,7 @@
 		<Tooltip x={tip.x} y={tip.y} bound={width}>
 			<div class="font-semibold">{tip.html.title}</div>
 			<div class="tabular-nums">{money(tip.html.value)}</div>
-			{#if tip.html.sub}<div class="text-xs text-base-content/75">{tip.html.sub}</div>{/if}
+			{#if tip.html.sub}<div class="text-xs text-base-content/80">{tip.html.sub}</div>{/if}
 		</Tooltip>
 	{/if}
 </div>

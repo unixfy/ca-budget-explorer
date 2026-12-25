@@ -114,7 +114,7 @@
 			class="input w-full rounded-none border-0 border-b border-base-content input-lg focus-within:outline-none"
 		>
 			<svg
-				class="size-5 text-base-content/75"
+				class="size-5 text-base-content/80"
 				viewBox="0 0 24 24"
 				fill="none"
 				stroke="currentColor"
@@ -150,7 +150,7 @@
 							onclick={() => (open = false)}>Browse spending instead</a
 						>
 					</div>
-					<details class="text-xs text-base-content/75">
+					<details class="text-xs text-base-content/80">
 						<summary class="cursor-pointer">Technical details</summary>
 						<p class="mt-1">{error}</p>
 					</details>
@@ -158,11 +158,11 @@
 			{:else if !items && open}
 				<li class="p-4 text-center"><span class="loading loading-dots"></span></li>
 			{:else if q && !results.length}
-				<li class="p-4 text-sm text-base-content/75">
+				<li class="p-4 text-sm text-base-content/80">
 					No matches for “{q}”. Try a shorter or more general word, like a department or a tax.
 				</li>
 			{:else if !q}
-				<li class="p-4 text-sm text-base-content/75">
+				<li class="p-4 text-sm text-base-content/80">
 					<p>
 						Search {items?.length.toLocaleString() ?? ''} departments, programs and revenue sources.
 					</p>
@@ -186,7 +186,7 @@
 						onclick={() => go(r)}
 						onpointermove={() => (active = i)}
 					>
-						<span class="map-label hidden w-24 shrink-0 text-xs text-base-content/75 sm:block"
+						<span class="map-label hidden w-24 shrink-0 text-xs text-base-content/80 sm:block"
 							>{KIND_LABEL[r.kind]}</span
 						>
 						<!-- names wrap rather than truncate: near-identical names differ only at the end -->
@@ -194,7 +194,7 @@
 							<span class="block font-medium text-pretty break-words"
 								>{r.name}{r.code ? ` · ${r.code}` : ''}</span
 							>
-							<span class="block text-xs break-words text-base-content/75"
+							<span class="block text-xs break-words text-base-content/80"
 								><span class="map-label sm:hidden">{KIND_LABEL[r.kind]} · </span>{r.path.join(
 									' › '
 								) || (r.tree === 'revenues' ? 'Revenues' : 'Expenditures')}</span

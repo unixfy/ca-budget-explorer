@@ -61,7 +61,7 @@
 		);
 		// Dendrogram-style rows: every visible leaf gets its own row (with a half-row gap between
 		// sibling groups) and a parent sits midway between its first and last child, so a long leaf
-		// label never runs into a node of a neighbouring subtree.
+		// label never runs into a node of a neighboring subtree.
 		const t = h as HierarchyPointNode<CatalogNode>;
 		let row = 0;
 		let prevParent: unknown = null;
@@ -497,7 +497,7 @@
 						: ''}{a.pages ? ` · ${a.pages.toLocaleString()} PDF pages` : ''}
 				</p>
 			{/if}
-			<p class="text-base-content/75">
+			<p class="text-base-content/80">
 				{n.missing
 					? 'Expected, but not published'
 					: n.used

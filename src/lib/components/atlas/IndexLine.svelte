@@ -26,5 +26,5 @@
 		{#if value}<span class="shrink-0 tabular-nums">{value}</span>{/if}
 		<PageRef {ref} class="shrink-0" />
 	</div>
-	{#if detail}<div class="text-xs text-base-content/75">{@render detail()}</div>{/if}
+	{#if detail}<div class="text-xs text-base-content/80">{@render detail()}</div>{/if}
 </li>

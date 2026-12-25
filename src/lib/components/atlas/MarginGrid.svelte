@@ -21,13 +21,13 @@
 >
 	<div
 		aria-hidden="true"
-		class="map-label hidden text-[0.75rem] text-base-content/70 sm:col-start-2 sm:row-start-1 sm:flex"
+		class="map-label hidden text-[0.75rem] text-base-content/80 sm:col-start-2 sm:row-start-1 sm:flex"
 	>
 		{#each GRID_COLS as c (c)}<span class="flex-1 text-center leading-[1.25rem]">{c}</span>{/each}
 	</div>
 	<div
 		aria-hidden="true"
-		class="map-label hidden flex-col text-[0.75rem] text-base-content/70 sm:col-start-1 sm:row-start-2 sm:flex"
+		class="map-label hidden flex-col text-[0.75rem] text-base-content/80 sm:col-start-1 sm:row-start-2 sm:flex"
 	>
 		{#each Array.from({ length: GRID_ROWS }, (_, i) => i + 1) as r (r)}
 			<span class="flex flex-1 items-center justify-center">{r}</span>

@@ -177,7 +177,7 @@
 			{
 				label: 'Spending areas',
 				color: (biggest && tints.get(biggest.id)) ?? t.neutral,
-				note: 'Each agency keeps its colour from the overview'
+				note: 'Each agency keeps its color from the overview'
 			},
 			{ label: 'Fund balances and reserves', color: t.park },
 			{ label: 'Transfers between funds', color: t.neutral },
@@ -185,7 +185,7 @@
 				label: 'Flow of money',
 				kind: 'line',
 				color: t.roads[0],
-				note: 'Width is dollars; colour is the fund it runs through'
+				note: 'Width is dollars; color is the fund it runs through'
 			},
 			{
 				label: 'Selected',
@@ -225,23 +225,21 @@
 {:else}
 	<PageTab label="Money flow" />
 
-	<div class="mt-4 grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,68ch)_17rem] lg:items-start">
+	<div class="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
 		<header>
-			<h1 class="text-4xl leading-[1.05] font-bold tracking-tight text-balance md:text-5xl">
-				Follow the money
-			</h1>
-			<p class="mt-3 text-lg leading-snug text-balance">
+			<h1 class="page-title">Follow the money</h1>
+			<p class="lead">
 				Where <strong class="tabular-nums">{money(total)}</strong> in revenue, federal money and
 				reserves comes from, which funds it goes through, and what it pays for in {yearLabel}.
 			</p>
 			<div class="mt-1">
 				<SourceChip sources={flows.sources} fy={ds.fy} pit={ds.pit} product="flows" />
 			</div>
-			<p class="mt-4 leading-relaxed">
+			<p class="mt-4 max-w-prose leading-relaxed">
 				That {money(total)} counts
-				{#if federalIn}{money(federalIn)} of federal funds{/if}{#if federalIn && reservesIn}
-					and{/if}
-				{#if reservesIn}{money(reservesIn)} drawn from reserves{/if}
+				{#if federalIn}{money(federalIn)} of federal funds{/if}
+				{#if reservesIn}{#if federalIn}and{/if}
+					{money(reservesIn)} drawn from reserves{/if}
 				alongside state taxes and fees. Agencies spend
 				<strong class="tabular-nums">{money(spending)}</strong> of it (state and federal funds){#if stateFunds != null},
 					of which {money(stateFunds)} is state funds, the Department of Finance’s headline figure{/if};
@@ -250,7 +248,7 @@
 					>How these totals fit together</a
 				>
 			</p>
-			<p class="mt-2 text-sm leading-relaxed text-base-content/80">
+			<p class="mt-2 max-w-prose text-sm leading-relaxed text-base-content/80">
 				Shows {yearLabel} amounts from every type of fund. The year and fund settings at the top of the
 				page don’t change this chart.
 			</p>
@@ -290,13 +288,13 @@
 		<FlowList {flows} onselect={select} busyId={pending?.id} {agencyTints} {refOf} />
 	</div>
 
-	<div class="mt-8 max-w-[68ch]">
+	<div class="mt-8 max-w-prose">
 		<p class="text-sm leading-relaxed text-base-content/80">
 			Fund totals may not balance exactly because of transfers, reserves and reimbursements.
 		</p>
 		{#if terms.length}
 			<section class="atlas-inset mt-4 p-4" aria-labelledby="flow-terms">
-				<h2 id="flow-terms" class="map-label text-xs">Terms on this map</h2>
+				<h2 id="flow-terms" class="map-label text-xs">Terms used on this page</h2>
 				<dl class="mt-2 space-y-2 text-sm leading-relaxed">
 					{#each terms as t (t.term)}
 						<div>

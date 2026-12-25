@@ -51,7 +51,7 @@
 	});
 </script>
 
-<ul bind:this={el} class="divide-y divide-base-content/15" aria-label={label}>
+<ul bind:this={el} class="divide-y divide-base-300" aria-label={label}>
 	{#each rows as r (r.id)}
 		<li>
 			<svelte:element
@@ -63,11 +63,11 @@
 					<span
 						class="min-w-0 text-pretty break-words {r.href
 							? 'group-hover:underline'
-							: 'text-base-content/75'}">{r.name}</span
+							: 'text-base-content/80'}">{r.name}</span
 					>
 					<span class="ml-auto shrink-0 tabular-nums">
 						<span class="font-semibold">{money(r.value)}</span>
-						<span class="text-xs text-base-content/75">{pct(r.value / total, 0)}</span>
+						<span class="text-xs text-base-content/80">{pct(r.value / total, 0)}</span>
 					</span>
 					{#if r.ref}<PageRef ref={r.ref} class="w-14 shrink-0 text-right" />{/if}
 				</div>

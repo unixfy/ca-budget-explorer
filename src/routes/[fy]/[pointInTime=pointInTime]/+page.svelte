@@ -7,13 +7,12 @@
 	import { walk, segmentOf, idToSegments, getTree, getFunds } from '#lib/data/load.ts';
 	import { money, moneyWords, valueOf, num, fundFilterPhrase } from '#lib/format.ts';
 	import { settings } from '#lib/settings.svelte.ts';
-	import { colorMap, CATEGORICAL, CASING } from '#lib/viz/palette.ts';
+	import { colorMap, CATEGORICAL } from '#lib/viz/palette.ts';
 	import { routes } from '#lib/paths.ts';
 	import { atlasIndex, type AtlasRef } from '#lib/atlas.ts';
 	import BudgetCity from '#lib/components/BudgetCity.svelte';
 	import KeyMap from '#lib/components/overview/KeyMap.svelte';
 	import PageTab from '#lib/components/atlas/PageTab.svelte';
-	import MarginGrid from '#lib/components/atlas/MarginGrid.svelte';
 	import Legend from '#lib/components/atlas/Legend.svelte';
 	import IndexLine from '#lib/components/atlas/IndexLine.svelte';
 	import RankedBars from '#lib/components/RankedBars.svelte';
@@ -234,15 +233,9 @@
 	const legendItems = $derived([
 		{
 			label: 'Agency',
-			note: 'Each tint is one agency; white lines inside mark its departments',
+			note: 'Sized by dollars; white lines inside mark its departments',
 			color: CATEGORICAL[settings.mode][1],
 			kind: 'casing' as const
-		},
-		{
-			label: 'Casing line',
-			note: 'The border between neighbouring agencies',
-			color: CASING[settings.mode],
-			kind: 'line' as const
 		},
 		{
 			label: 'Selected',
@@ -291,22 +284,18 @@
 
 <header>
 	<PageTab label="Whole budget" />
-	<h1
-		class="mt-4 text-4xl leading-[1.02] font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl"
-	>
+	<h1 class="page-title">
 		California spends <span class="whitespace-nowrap tabular-nums"
 			><span aria-hidden="true">{moneyWords(shown)}</span><span class="sr-only"
 				>{moneyWords(spend)}</span
 			></span
 		>
 	</h1>
-	<p class="mt-3 max-w-prose text-lg text-base-content/85">
+	<p class="lead">
 		{fundFilterPhrase(settings.fund)} in {Y[settings.year]}, under the {meta.publication.toLowerCase()}
 		budget.
 		{#if settings.fund === 'state'}
 			State funds are the General Fund plus special and bond funds.
-		{:else if settings.fund === 'all'}
-			That is state funds plus federal funds.
 		{/if}
 	</p>
 	{#if settings.hasCompare}
@@ -322,21 +311,13 @@
 			>Alex Wang</a
 		>
 	</p>
-	<p class="mt-1 max-w-prose text-sm text-base-content/75">
-		An independent explorer built from official State of California budget publications. Not
-		affiliated with or endorsed by the State.
-	</p>
 </header>
 
-<div
-	class="mt-6 grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,52rem)_minmax(16rem,21rem)] lg:justify-between"
->
+<div class="mt-6 grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,52rem)_19rem] lg:justify-between">
 	<section aria-labelledby="keymap-heading" class="min-w-0">
 		<h2 id="keymap-heading" class="sr-only">Map of spending by agency</h2>
 		{#if exp && index}
-			<MarginGrid>
-				<KeyMap node={exp} {colors} {index} hrefOf={agencyHref} />
-			</MarginGrid>
+			<KeyMap node={exp} {colors} {index} hrefOf={agencyHref} />
 		{:else if expFailed}
 			<div role="alert" class="atlas-inset p-4 sm:ml-5">
 				<p class="font-semibold">The map didn’t load.</p>
@@ -406,7 +387,7 @@
 						{/snippet}
 					</BudgetCity>
 				</div>
-				<p class="mt-1 text-xs text-base-content/75 sm:pl-5">
+				<p class="mt-1 text-xs text-base-content/80 sm:pl-5">
 					The same map from above: each block is an agency and each building a department, with
 					footprint and height showing dollars.
 				</p>
@@ -432,27 +413,16 @@
 			</p>
 		</Legend>
 
-		<section class="atlas-inset p-3 text-sm" aria-labelledby="howto-heading">
-			<h2 id="howto-heading" class="map-label mb-2 text-xs">How to read this map</h2>
-			<ol class="list-decimal space-y-1 pl-5 marker:font-semibold">
-				<li>Blocks are sized by dollars, so the biggest agencies take the most room.</li>
-				<li>
-					The number in the black circle is the agency’s page number. Select a block to open it.
-				</li>
-				<li>Every figure names the official document and page it comes from.</li>
-			</ol>
-		</section>
-
-		<section class="atlas-inset p-3 text-sm" aria-labelledby="totals-heading">
+		<section class="atlas-inset p-4 text-sm" aria-labelledby="totals-heading">
 			<h2 id="totals-heading" class="map-label mb-1 text-xs">Key figures, {Y[settings.year]}</h2>
 			<table class="w-full">
 				<caption class="sr-only">Spending by fund group and state revenue</caption>
-				<tbody class="divide-y divide-base-content/15">
+				<tbody class="divide-y divide-base-300">
 					{#each parts as s (s.k)}
 						<tr>
 							<th scope="row" class="py-1.5 pr-2 text-left align-top font-normal">
 								<span class="block font-semibold">{s.k}</span>
-								<span class="block text-xs text-base-content/75">{s.hint}</span>
+								<span class="block text-xs text-base-content/80">{s.hint}</span>
 							</th>
 							<td class="py-1.5 text-right align-top whitespace-nowrap tabular-nums">
 								<span class="block font-semibold">{money(s.v)}</span>
@@ -463,7 +433,7 @@
 					{#if !meta.noRevenueStatement}<tr>
 							<th scope="row" class="py-1.5 pr-2 text-left align-top font-normal">
 								<span class="block font-semibold">State tax and fee revenue</span>
-								<span class="block text-xs text-base-content/75"
+								<span class="block text-xs text-base-content/80"
 									>General Fund and special fund revenue</span
 								>
 							</th>
@@ -483,7 +453,7 @@
 				</p>
 			{/if}
 			{#if !meta.noRevenueStatement}<p
-					class="mt-2 border-t border-base-content/15 pt-2 text-xs text-base-content/85"
+					class="mt-2 border-t border-base-300 pt-2 text-xs text-base-content/80"
 				>
 					Revenue doesn’t have to match spending: federal funds, borrowed bond money and savings
 					from earlier years also pay for it.
@@ -500,8 +470,8 @@
 <section class="mt-12 border-t border-base-content pt-6">
 	<div class="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-2">
 		<div id="where-money-goes" class="min-w-0 scroll-mt-32">
-			<div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-				<h2 class="text-2xl font-bold tracking-tight">Where the money goes</h2>
+			<div class="mb-3 flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+				<h2 class="section-title">Where the money goes</h2>
 				<div class="flex" role="group" aria-label="Group spending by">
 					{#each [['agency', 'By agency'], ['type', 'By purpose']] as const as [k, l] (k)}
 						<button
@@ -554,9 +524,7 @@
 		</div>
 
 		<div class="min-w-0">
-			<h2 class="mb-3 flex min-h-11 items-center text-2xl font-bold tracking-tight">
-				Where it comes from
-			</h2>
+			<h2 class="section-title mb-3 flex min-h-11 items-center">Where it comes from</h2>
 			{#if meta.noRevenueStatement}
 				<NoRevenueNote {ds} />
 			{:else if rev === undefined}
@@ -584,14 +552,12 @@
 <section class="mt-12 border-t border-base-content pt-6">
 	<div class="grid gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 		<section class="min-w-0" aria-labelledby="departments-heading">
-			<h2 id="departments-heading" class="text-2xl font-bold tracking-tight">
-				Largest departments
-			</h2>
+			<h2 id="departments-heading" class="section-title">Largest departments</h2>
 			<p class="mt-1 text-sm text-base-content/80">
 				The twelve biggest, with the page number and map square where each one appears.
 			</p>
 			{#if exp}
-				<ol class="mt-3 divide-y divide-base-content/15">
+				<ol class="mt-3 divide-y divide-base-300">
 					{#each topDepartments as d (d.id)}
 						<IndexLine label={d.name} href={d.href} ref={d.ref} value={money(d.value)} />
 					{/each}
@@ -603,7 +569,7 @@
 
 		<div class="min-w-0 space-y-10">
 			<div>
-				<h2 class="mb-3 text-2xl font-bold tracking-tight">Spending by fund type</h2>
+				<h2 class="section-title mb-3">Spending by fund type</h2>
 				<FundMix byFundType={T.expendituresByFundType} />
 				{#if T.excluded}
 					<p class="mt-3 max-w-prose text-sm leading-relaxed text-base-content/80">
@@ -626,7 +592,7 @@
 			{#if gfFund?.condition}
 				{@const c = gfFund.condition}
 				<div>
-					<h2 class="mb-1 text-2xl font-bold tracking-tight">General Fund balance</h2>
+					<h2 class="section-title mb-1">General Fund balance</h2>
 					<p class="mb-3 text-sm text-base-content/80">
 						What the State’s main account starts and ends {Y[settings.year]} with.
 					</p>
@@ -637,7 +603,7 @@
 								<th scope="col" class="map-label pb-1 text-right text-xs">{Y[settings.year]}</th>
 							</tr>
 						</thead>
-						<tbody class="divide-y divide-base-content/15">
+						<tbody class="divide-y divide-base-300">
 							{#each [['Beginning balance', c.beginningBalance], ['Revenues and transfers', c.revenues], ['Expenditures', c.expenditures], ['Ending balance', c.endingBalance]] as const as [k, t] (k)}
 								{#if t}
 									<tr>
@@ -659,8 +625,8 @@
 <section class="mt-12 border-t border-base-content pt-6" aria-labelledby="about-heading">
 	<div class="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 		<div>
-			<h2 id="about-heading" class="text-2xl font-bold tracking-tight">About these numbers</h2>
-			<p class="mt-2 max-w-prose text-base-content/85">
+			<h2 id="about-heading" class="section-title">About these numbers</h2>
+			<p class="mt-2 max-w-prose text-base-content/80">
 				Every figure comes from the State’s published budget documents and is shown rounded.
 				Spending counts the General Fund, special funds, bond funds and federal funds; money that
 				only moves between state accounts is reported separately so nothing is counted twice.

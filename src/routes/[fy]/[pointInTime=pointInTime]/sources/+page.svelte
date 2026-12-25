@@ -333,13 +333,11 @@
 
 <PageTab label="Sources" />
 <header class="max-w-3xl">
-	<h1 class="mt-3 text-4xl font-bold tracking-tight text-balance sm:text-5xl">
-		Where the numbers come from
-	</h1>
-	<p class="mt-3 text-lg leading-relaxed text-base-content/85">
+	<h1 class="page-title">Where the numbers come from</h1>
+	<p class="lead">
 		Every figure in this explorer comes from the State of California’s own budget publications,
-		published by the Department of Finance on ebudget.ca.gov. This is an independent site, not an
-		official one, and nothing is adjusted to make the numbers match.
+		published by the Department of Finance on ebudget.ca.gov. Nothing is adjusted to make the
+		numbers match.
 	</p>
 </header>
 
@@ -361,7 +359,7 @@
 	<!-- ───────────── answer first ───────────── -->
 	<div class="mt-8 grid max-w-5xl grid-cols-1 gap-8 md:grid-cols-2">
 		<section aria-labelledby="pubs-h">
-			<h2 id="pubs-h" class="text-2xl font-bold">The official publications</h2>
+			<h2 id="pubs-h" class="section-title">The official publications</h2>
 			<ul class="mt-3 divide-y divide-base-300 border-y border-base-300">
 				{#each publications as p (p.id)}
 					<li class="py-2.5">
@@ -405,7 +403,7 @@
 						<tr class="border-b border-base-300 last:border-b-0">
 							<th scope="row" class="px-3 py-2 text-left align-top font-normal">
 								<span class="font-semibold first-letter:uppercase">{t.label}</span>
-								<span class="block text-xs text-base-content/75">{t.sub}</span>
+								<span class="block text-xs text-base-content/80">{t.sub}</span>
 							</th>
 							<td class="px-3 py-2 text-right align-top text-lg font-bold tabular-nums"
 								>{t.v.toLocaleString()}</td
@@ -416,8 +414,8 @@
 			</table>
 		</section>
 
-		<section aria-labelledby="trace-h" class="atlas-inset self-start p-4 sm:p-5">
-			<h2 id="trace-h" class="text-xl font-bold">How to trace a number</h2>
+		<section aria-labelledby="trace-h" class="atlas-inset self-start p-4">
+			<h2 id="trace-h" class="section-title">How to trace a number</h2>
 			<ol class="mt-3 space-y-3 leading-relaxed">
 				{#each [1, 2, 3, 4] as step (step)}
 					<li class="flex gap-3">
@@ -449,14 +447,14 @@
 	</div>
 
 	<!-- ───────────── tree ───────────── -->
-	<section aria-labelledby="tree-h" class="mt-14 scroll-mt-20" bind:this={treeBox}>
+	<section aria-labelledby="tree-h" class="mt-12 scroll-mt-20" bind:this={treeBox}>
 		<div class="flex flex-wrap items-end justify-between gap-3">
 			<div>
-				<h2 id="tree-h" class="text-2xl font-bold">Every source, and what it feeds</h2>
+				<h2 id="tree-h" class="section-title">Every source, and what it feeds</h2>
 				<p class="mt-1 max-w-3xl text-sm leading-relaxed text-base-content/80">
 					Read left to right: who publishes it, which publication, what kind of document, and the
 					documents themselves. Bigger circles stand for more documents; the tint shows the file
-					type. Roads on the right connect each source to the pages of this site it feeds. Most
+					type. Lines on the right connect each source to the pages of this site it feeds. Most
 					pages draw on several.
 				</p>
 			</div>
@@ -506,7 +504,7 @@
 			</div>
 		{/if}
 
-		<div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+		<div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
 			<div class="atlas-inset min-w-0">
 				{#if view === 'tree'}
 					<div class="overflow-x-auto p-2">
@@ -536,7 +534,7 @@
 								aria-current={selected === n.id ? 'true' : undefined}
 								onclick={() => select(n.id)}>{n.name}</button
 							>
-							<span class="text-xs text-base-content/75">
+							<span class="text-xs text-base-content/80">
 								{n.missing ? 'not published' : n.used ? '' : 'not used here'}
 								{(n.formats ?? []).map((f) => FORMAT_LABEL[f]).join('/')}
 								{a?.files ? `· ${a.files.toLocaleString()} files` : ''}
@@ -624,8 +622,8 @@
 	</section>
 
 	<!-- ───────────── fan-in matrix ───────────── -->
-	<section aria-labelledby="fan-h" class="mt-14">
-		<h2 id="fan-h" class="text-2xl font-bold">Every page is a blend</h2>
+	<section aria-labelledby="fan-h" class="mt-12">
+		<h2 id="fan-h" class="section-title">Every page is a blend</h2>
 		<p class="mt-1 max-w-3xl text-sm leading-relaxed text-base-content/80">
 			Which kinds of source feed which part of this explorer. A bigger dot means more figures on
 			that page cite the source; a ring means the source is used for the page as a whole rather than
@@ -660,7 +658,7 @@
 									class="text-left text-primary underline-offset-2 hover:underline"
 									onclick={() => showInTree(r.node.id)}>{r.node.name}</button
 								>
-								<span class="block text-xs text-base-content/75">{r.pub}</span>
+								<span class="block text-xs text-base-content/80">{r.pub}</span>
 							</th>
 							{#each cat.products as p (p.id)}
 								{@const v = r.cells[p.id]}
@@ -702,24 +700,12 @@
 	</section>
 
 	<!-- ───────────── how this was built (on demand) ───────────── -->
-	<details class="group mt-14 max-w-5xl border-y border-base-content" bind:open={storyOpen}>
-		<summary
-			class="flex min-h-11 cursor-pointer list-none items-center gap-2 py-3 text-lg font-semibold"
-		>
-			<svg
-				aria-hidden="true"
-				viewBox="0 0 16 16"
-				class="size-4 shrink-0 transition-transform group-open:rotate-90"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.75"
-				stroke-linecap="round"
-				stroke-linejoin="round"><path d="M6 3l5 5-5 5" /></svg
-			>
+	<details class="group mt-12 max-w-5xl border-y border-base-content" bind:open={storyOpen}>
+		<summary class="disclosure subsection-title py-3">
 			How this was built, and why budget data is hard to work with
 		</summary>
 		<div class="max-w-3xl border-t border-base-300 pt-4 pb-8">
-			<p class="leading-relaxed text-base-content/85">
+			<p class="leading-relaxed text-base-content/80">
 				There is no single downloadable “California budget dataset”. To build this view of the
 				<strong>{POINT_IN_TIME_LABELS[ds.pit]} {ds.fy}</strong> we combined
 				<strong>{st.filesDownloaded.toLocaleString()} files</strong>
@@ -729,7 +715,7 @@
 					.codeSystems.length} numbering systems.
 			</p>
 
-			<h3 class="mt-8 text-xl font-bold">What it took</h3>
+			<h3 class="subsection-title mt-8">What it took</h3>
 			<dl class="mt-2">
 				{#each effort as t (t.label)}
 					<div class="border-b border-base-300 py-2">
@@ -743,7 +729,7 @@
 				{/each}
 			</dl>
 
-			<h3 class="mt-10 text-xl font-bold">
+			<h3 class="subsection-title mt-8">
 				What makes budget data hard to work with ({cat.painPoints.length})
 			</h3>
 			<p class="mt-1 text-sm text-base-content/80">
@@ -756,12 +742,12 @@
 						id="pain-{p.id}"
 						class="border-b border-base-300 py-4 {highlight === p.id ? 'bg-secondary/25 px-3' : ''}"
 					>
-						<dt class="font-bold">{p.title}</dt>
-						<dd class="mt-1 text-sm leading-relaxed text-base-content/85">{p.body}</dd>
+						<dt class="item-title">{p.title}</dt>
+						<dd class="mt-1 text-sm leading-relaxed text-base-content/80">{p.body}</dd>
 						{#if p.example}
 							<dd class="mt-2 text-sm break-words">
 								<span class="map-label text-xs">In this budget</span>
-								<span class="text-base-content/85">{p.example}</span>
+								<span class="text-base-content/80">{p.example}</span>
 							</dd>
 						{/if}
 						{#if n}
@@ -780,7 +766,7 @@
 				{/each}
 			</dl>
 
-			<h3 class="mt-8 text-base font-semibold">About this map</h3>
+			<h3 class="item-title mt-8">About this map</h3>
 			<ul class="mt-1 list-disc space-y-1 pl-5 text-sm text-base-content/80">
 				{#each cat.notes as n, i (i)}<li>{n}</li>{/each}
 				<li>

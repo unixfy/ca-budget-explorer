@@ -330,9 +330,9 @@
 				</ul>
 			{/if}
 			{#if b.s.kind === 'delta'}
-				<div class="text-xs text-base-content/75">Running balance after: {money(b.end)}</div>
+				<div class="text-xs text-base-content/80">Running balance after: {money(b.end)}</div>
 			{/if}
-			{#if b.s.note}<div class="mt-1 text-xs text-base-content/75">{b.s.note}</div>{/if}
+			{#if b.s.note}<div class="mt-1 text-xs text-base-content/80">{b.s.note}</div>{/if}
 		</Tooltip>
 	{/if}
 </div>

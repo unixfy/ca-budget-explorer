@@ -102,6 +102,12 @@
 		setTab(k);
 		document.getElementById(`dept-tab-${k}`)?.focus();
 	}
+	const ROOT_TITLE: Partial<Record<Tab, string>> = {
+		programs: 'Spending by program',
+		funding: 'Spending by fund and appropriation item',
+		categories: 'Spending by category',
+		projects: 'Building projects'
+	};
 	const val = $derived(d.totals.amounts[settings.year]);
 	const fundTotals = $derived(d.funding.byFundType ?? d.programs.byFundType);
 	// atlas page numbers from the spending tree (when the department was found in it)
@@ -134,18 +140,17 @@
 		{prefix}
 	/>
 
-	<header class="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+	<header class="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
 		<div>
-			{#if pageNo}<PageTab page={pageNo} label="Department" class="mb-4" />{/if}
-			<h1
-				class="text-3xl leading-tight font-bold tracking-tight text-balance md:text-5xl"
-				title="Department code {d.orgCode}"
-			>
-				{d.name}
-			</h1>
+			{#if pageNo}<PageTab page={pageNo} label="Department" />{/if}
+			<h1 class="page-title" title="Department code {d.orgCode}">{d.name}</h1>
 			{#if d.agencyName}<p class="mt-1 text-sm text-base-content/80">Part of {d.agencyName}</p>{/if}
 			{#if d.description}
-				<p class="mt-4 max-w-prose leading-relaxed">{d.description}</p>
+				<div class="mt-4 max-w-prose space-y-2 leading-relaxed">
+					{#each d.description.replaceAll('&bull;', '•').split(/\n{2,}/) as para, i (i)}
+						<p>{para}</p>
+					{/each}
+				</div>
 			{/if}
 			<p class="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm">
 				{#if d.website}<a
@@ -171,7 +176,7 @@
 			</p>
 		</div>
 		<section class="atlas-inset self-start p-4" aria-label="Department total">
-			<h2 class="map-label text-xs">Total · {Y[settings.year]} · all funds</h2>
+			<h2 class="map-label text-xs">Total · {Y[settings.year]} · {fundFilterLabel('all')}</h2>
 			<p class="mt-1 text-4xl font-semibold tracking-tight tabular-nums" title={moneyFull(val)}>
 				{money(val)}
 			</p>
@@ -181,7 +186,7 @@
 			{#if settings.hasCompare}
 				<p class="mt-1 text-sm">
 					<DeltaBadge from={d.totals.amounts[settings.compare]} to={val} mode="both" />
-					<span class="text-xs text-base-content/75">vs {Y[settings.compare]}</span>
+					<span class="text-xs text-base-content/80">vs {Y[settings.compare]}</span>
 				</p>
 			{/if}
 			<table class="mt-3 w-full text-sm tabular-nums">
@@ -197,14 +202,16 @@
 			</table>
 			{#if d.totals.positions}
 				<p class="mt-3 flex items-baseline gap-2 text-sm">
-					<span>Positions</span><span class="dot-leader" aria-hidden="true"></span>
+					<span>Staff positions</span><span class="dot-leader" aria-hidden="true"></span>
 					<strong class="tabular-nums">{num(d.totals.positions[settings.year], 1)}</strong>
 				</p>
 			{/if}
 			{#if fundTotals}<div class="mt-4"><FundMix byFundType={fundTotals} /></div>{/if}
 			{#if settings.fund !== 'all'}
-				<p class="mt-3 text-xs text-base-content/75">
-					Total shows all funds; the maps below are filtered to {fundFilterLabel(settings.fund)}.
+				<p class="mt-3 text-xs text-base-content/80">
+					Total shows {fundFilterLabel('all')}; the maps below are filtered to {fundFilterLabel(
+						settings.fund
+					)}.
 				</p>
 			{/if}
 		</section>
@@ -259,7 +266,7 @@
 			<div class="space-y-6">
 				{#each d.tables ?? [] as t, i (i)}
 					<div>
-						<h2 class="mb-2 text-xl font-semibold">{t.title}</h2>
+						<h2 class="section-title mb-2">{t.title}</h2>
 						<div class="overflow-x-auto border-y border-base-content">
 							<table class="table table-sm">
 								<thead
@@ -296,6 +303,7 @@
 					pit={ds.pit}
 					product="departments"
 					compact
+					rootTitle={ROOT_TITLE[tab]}
 				/>
 			{/key}
 		{:else}
@@ -304,7 +312,7 @@
 	</div>
 
 	<SourceList sources={d.sources} title="Department sources" />
-	<p class="text-xs text-base-content/75">
+	<p class="text-xs text-base-content/80">
 		Line-item kinds shown: {[
 			...new Set(tabs.flatMap(([, , t]) => (t.children ?? []).map((c) => KIND_LABEL[c.kind])))
 		].join(', ')}.

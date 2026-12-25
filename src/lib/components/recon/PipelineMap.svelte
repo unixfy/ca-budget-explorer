@@ -177,10 +177,10 @@
 		},
 		{
 			name: 'Spending by what it pays for',
-			short: 'By type',
+			short: 'By purpose',
 			x: 570,
 			reads: ['sched'],
-			writes: ['Spending by type'],
+			writes: ['Spending by purpose'],
 			summary:
 				'The budget has no official “type of payment” field, so this step sorts every fund row from step 1 into 17 plain-language groups (K-12 schools, health care, pensions and so on) using a written list of rules.',
 			steps: [
@@ -261,8 +261,8 @@
 {/snippet}
 
 <section id="how-made" class="mt-12 border-t border-base-content pt-6" aria-labelledby="how-h">
-	<h2 id="how-h" class="text-2xl font-bold">How these numbers are made</h2>
-	<p class="mt-2 max-w-[68ch] leading-relaxed text-base-content/85">
+	<h2 id="how-h" class="section-title">How these numbers are made</h2>
+	<p class="mt-2 max-w-prose leading-relaxed text-base-content/80">
 		Every figure in this explorer comes out of six steps, run in order. Each step reads official
 		publications or what the earlier steps built, and saves its results as data files the website
 		reads. Each step is written out below in enough detail that you could repeat it with a browser,
@@ -385,7 +385,7 @@
 				{/each}
 			{/each}
 		</svg>
-		<figcaption class="mt-2 text-xs text-base-content/75">
+		<figcaption class="mt-2 text-xs text-base-content/80">
 			Each colored box is a source; select one to see links to the originals. The colored lines show
 			which sources each step reads, and the words under each number say what that step produces.
 			Select a number to jump to its instructions.
@@ -394,8 +394,8 @@
 
 	<!-- The sources, each with links to the public originals (all widths) -->
 	<section class="atlas-inset mt-6 p-4 text-sm leading-relaxed" aria-labelledby="how-src-h">
-		<h3 id="how-src-h" class="font-semibold">Where the data comes from</h3>
-		<p class="mt-1 max-w-[68ch]">
+		<h3 id="how-src-h" class="item-title">Where the data comes from</h3>
+		<p class="mt-1 max-w-prose">
 			Everything is public on {@render rich(link('https://ebudget.ca.gov'))}, the Department of
 			Finance’s budget site. There are four kinds of source. Amounts are in thousands of dollars
 			throughout.
@@ -417,7 +417,7 @@
 						</svg>
 						Source: {s.name}
 					</h4>
-					<p class="mt-1 text-base-content/85">{s.about}</p>
+					<p class="mt-1 text-base-content/80">{s.about}</p>
 					<ul class="mt-1.5 space-y-1">
 						{#each s.links as l (l.url)}
 							<li>
@@ -441,14 +441,14 @@
 					aria-hidden="true">{i + 1}</span
 				>
 				<div class="min-w-0 pt-1.5">
-					<h3 class="text-lg leading-snug font-bold">
+					<h3 class="subsection-title">
 						<span class="sr-only">Step {i + 1}: </span>{st.name}
 					</h3>
-					<p class="mt-1 max-w-[68ch] leading-relaxed text-base-content/85">{st.summary}</p>
-					<ol class="mt-3 max-w-[68ch] list-decimal space-y-2 pl-5 text-sm leading-relaxed">
+					<p class="mt-1 max-w-prose leading-relaxed text-base-content/80">{st.summary}</p>
+					<ol class="mt-3 max-w-prose list-decimal space-y-2 pl-5 text-sm leading-relaxed">
 						{#each st.steps as s, j (j)}<li>{@render rich(s)}</li>{/each}
 					</ol>
-					<p class="mt-3 max-w-[68ch] text-sm leading-relaxed">
+					<p class="mt-3 max-w-prose text-sm leading-relaxed">
 						<span class="font-semibold">How it’s checked:</span>
 						{st.check}
 					</p>
@@ -461,8 +461,8 @@
 				aria-hidden="true">Site</span
 			>
 			<div class="min-w-0 pt-1.5">
-				<h3 class="text-lg leading-snug font-bold">The website reads the files</h3>
-				<p class="mt-1 max-w-[68ch] leading-relaxed text-base-content/85">
+				<h3 class="subsection-title">The website reads the files</h3>
+				<p class="mt-1 max-w-prose leading-relaxed text-base-content/80">
 					The site keeps one set of data files for each budget. When you open a page, the site
 					fetches only the files that page needs and keeps them for the rest of your visit. It does
 					no budget arithmetic of its own beyond adding up what the files contain.

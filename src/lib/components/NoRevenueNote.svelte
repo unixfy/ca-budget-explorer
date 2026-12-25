@@ -10,7 +10,7 @@
 </script>
 
 <div class="max-w-prose {klass}">
-	<p class="text-base-content/85">
+	<p class="text-base-content/80">
 		The May Revision doesn’t include a revenue statement, the Department of Finance’s table of where
 		the State’s money comes from. It updates the Governor’s Budget spending plan; revenue figures
 		are published with the Governor’s Budget and the enacted budget.

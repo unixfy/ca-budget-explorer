@@ -129,6 +129,41 @@
 	}
 }
 
+/* Type roles. Every heading uses one of these; don't size headings with utilities. */
+@layer components {
+	.page-title {
+		@apply mt-4 text-3xl leading-[1.05] font-bold tracking-tight text-balance md:text-5xl;
+	}
+	.lead {
+		@apply mt-3 max-w-prose text-lg leading-relaxed text-pretty text-base-content/80;
+	}
+	.section-title {
+		@apply text-2xl leading-tight font-bold tracking-tight text-balance;
+	}
+	.subsection-title {
+		@apply text-xl leading-tight font-bold text-balance;
+	}
+	.item-title {
+		@apply text-base leading-snug font-semibold;
+	}
+	/* <summary> with a chevron that turns when its <details> is open. */
+	.disclosure {
+		@apply flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 font-semibold;
+	}
+	.disclosure::-webkit-details-marker {
+		display: none;
+	}
+	.disclosure::before {
+		content: '';
+		@apply size-4 shrink-0 bg-current transition-transform motion-reduce:transition-none;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3l5 5-5 5'/%3E%3C/svg%3E")
+			center / contain no-repeat;
+	}
+	details[open] > .disclosure::before {
+		transform: rotate(90deg);
+	}
+}
+
 @layer components {
 	/* Map label voice: condensed caps, the way an atlas names streets and cities. */
 	.map-label {

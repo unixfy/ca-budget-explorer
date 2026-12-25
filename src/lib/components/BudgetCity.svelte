@@ -204,7 +204,7 @@
 >
 	{#if failed}
 		{#if fallback}{@render fallback()}{:else}
-			<div class="flex h-full items-center justify-center text-base-content/75">
+			<div class="flex h-full items-center justify-center text-base-content/80">
 				3D view unavailable on this device.
 			</div>
 		{/if}
@@ -262,7 +262,7 @@
 						class="mr-1 inline-block size-2.5 shrink-0 border border-base-content"
 						style:background={d.color}
 					></span><span class="min-w-0 truncate">{d.label}</span>
-					<span class="ml-1 shrink-0 text-base-content/75">{money(d.value)}</span>
+					<span class="ml-1 shrink-0 text-base-content/80">{money(d.value)}</span>
 				</div>
 			{/each}
 		</div>
@@ -270,16 +270,16 @@
 			{@const last = hover.chain[hover.chain.length - 1]}
 			<Tooltip x={hover.x} y={hover.y} bound={width}>
 				{#if hover.chain.length > 1}
-					<div class="text-xs text-base-content/75">{hover.chain[0].name}</div>
+					<div class="text-xs text-base-content/80">{hover.chain[0].name}</div>
 				{/if}
 				<div class="font-semibold">{last.name}</div>
 				<div class="tabular-nums">
 					{money(valueOf(last, settings.year, settings.fund))}
-					<span class="text-base-content/75"
+					<span class="text-base-content/80"
 						>· {pct((valueOf(last, settings.year, settings.fund) ?? 0) / (layout.total || 1))}</span
 					>
 				</div>
-				<div class="text-xs text-base-content/75">Click to open</div>
+				<div class="text-xs text-base-content/80">Click to open</div>
 			</Tooltip>
 		{/if}
 	{/if}

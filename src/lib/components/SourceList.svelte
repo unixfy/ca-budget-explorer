@@ -29,7 +29,7 @@
 </script>
 
 {#if uniq.length}
-	<aside class="text-sm {compact ? '' : 'atlas-inset max-w-3xl p-3 sm:p-4'}" aria-label={title}>
+	<aside class="text-sm {compact ? '' : 'atlas-inset max-w-3xl p-4'}" aria-label={title}>
 		<h3 class="map-label mb-1.5 text-xs">{title}</h3>
 		<ul class="divide-y divide-base-300">
 			{#each uniq as s (sourceHref(s) + s.label)}

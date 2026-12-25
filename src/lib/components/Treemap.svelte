@@ -265,7 +265,7 @@
 >
 	{#if tiles.length === 0}
 		<div
-			class="flex items-center justify-center bg-base-200 p-4 text-center text-base-content/75"
+			class="flex items-center justify-center bg-base-200 p-4 text-center text-base-content/80"
 			style:height="{height}px"
 		>
 			Nothing to draw here: every amount at this level is zero or negative. See the table below.
@@ -432,17 +432,20 @@
 			{@const ref = refOf?.(hover.chain)}
 			<Tooltip x={hover.x} y={hover.y} bound={width}>
 				{#if hover.chain.length > 1}
-					<div class="text-xs text-base-content/75">{hover.chain[0].name}</div>
+					<div class="text-xs text-base-content/80">{hover.chain[0].name}</div>
 				{/if}
 				<div class="font-semibold">{last.name}</div>
 				<div class="tabular-nums">
 					{money(valueOf(last, settings.year, settings.fund))}
-					<span class="text-base-content/75"
-						>· {pct((valueOf(last, settings.year, settings.fund) ?? 0) / (total || 1))} of {node.name}</span
+					<span class="text-base-content/80"
+						>· {pct((valueOf(last, settings.year, settings.fund) ?? 0) / (total || 1))} of {node.kind ===
+						'root'
+							? 'the total'
+							: node.name}</span
 					>
 				</div>
 				{#if ref}<div class="map-label text-xs tabular-nums">{refLabel(ref)}</div>{/if}
-				<div class="text-xs text-base-content/75">{hint(last, hover.via, ref?.own)}</div>
+				<div class="text-xs text-base-content/80">{hint(last, hover.via, ref?.own)}</div>
 			</Tooltip>
 		{/if}
 	{/if}

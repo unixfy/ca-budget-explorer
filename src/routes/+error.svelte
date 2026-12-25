@@ -22,7 +22,7 @@
 	<PageTab
 		label={notFound ? 'Page not found' : unavailable ? 'Data unavailable' : 'Page didn’t load'}
 	/>
-	<h1 class="mt-4 text-3xl leading-tight font-bold tracking-tight text-balance md:text-4xl">
+	<h1 class="page-title">
 		{notFound
 			? 'This page doesn’t exist here'
 			: unavailable
@@ -56,8 +56,8 @@
 		{/if}
 	</div>
 	{#if page.error?.message && !unavailable}
-		<details class="mt-8 text-sm text-base-content/75">
-			<summary class="cursor-pointer">Technical details</summary>
+		<details class="mt-8 text-sm text-base-content/80">
+			<summary class="disclosure">Technical details</summary>
 			<p class="mt-2">Error {page.status}: {page.error.message}</p>
 		</details>
 	{/if}

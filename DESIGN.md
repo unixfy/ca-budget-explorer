@@ -183,11 +183,14 @@ A cool, nearly neutral map ground carries pastel tints for territory, with road 
 
 - **Display** (700, 1.875rem → 3rem at md, 1.05, −0.025em): the page title (h1) under every page tab.
 - **Figure** (600, 2.25rem → 3rem, tabular figures): the headline amount on each page.
-- **Headline** (600–700, 1.25–1.5rem): section headings, in normal case.
+- **Lead** (400, 1.125rem, 1.625): the one paragraph under the h1.
+- **Section** (700, 1.5rem), **Subsection** (700, 1.25rem), **Item** (600, 1rem): headings below the h1, in normal case.
 - **Body** (400, 1rem, 1.6): prose, held to about 65–75 characters.
 - **Label** (600, 0.75–0.875rem, 0.06em, uppercase): page tabs, nav, legend titles, table headers, map labels, page and grid references, buttons.
 
 ### Named Rules
+
+**The One Recipe Rule.** Headings use the shared classes in `src/routes/layout.css` (`.page-title`, `.lead`, `.section-title`, `.subsection-title`, `.item-title`), never one-off size utilities. Secondary text is `text-base-content/80`; there is no second grey. Expandable sections use `<summary class="disclosure">`.
 
 **The Street Name Rule.** Condensed caps are for naming and referencing things: labels, tabs, references, table headers, buttons. They are never used for sentences or headings people read as prose.
 
@@ -198,7 +201,7 @@ A cool, nearly neutral map ground carries pastel tints for territory, with road 
 - **Page frame:** pages sit in a container up to 1536px wide with 16px side gutters.
 - **Running head:** a sticky header with a single ink rule beneath it. It holds the product name, the page-tab nav (Overview, Spending, By purpose, Revenue, Money flow, Does it add up?, Sources; behind one Menu button on phones), "Search" and "View".
 - **Page opening:** every page opens the same way: page tab, then the h1, a one-line lead, the headline figure and its source citation.
-- **Map pages:** the map takes the main column, wrapped in the A–J / 1–7 margin grid from 640px up, and a 19–21rem side column holds a single legend or inset plus ruled notes. Below 1024px the side column stacks under the map. Maps take their height from their width, with a 260px minimum.
+- **Map pages:** the map takes the main column, wrapped in the A–J / 1–7 margin grid from 640px up, and a 19rem side column holds a single legend or inset plus ruled notes. Below 1024px the side column stacks under the map. Maps take their height from their width, with a 260px minimum.
 - **Spacing rhythm:** 4 / 8 / 16 / 24 / 40px. Sections are separated by 24–40px and an ink or hairline rule, with more space above a heading than below it.
 - **Touch targets:** at least 44px on touch-sized layouts.
 
@@ -221,6 +224,7 @@ The atlas is printed paper, so it's flat. Depth comes from casing outlines, tint
 A black block in condensed caps at the top of every page:
 
 - Budget pages show their computed number (e.g. 101) in the black block, next to an outlined name block.
+- Budget pages name their kind (Agency, Department, Program); the h1 right below carries the name, so the tab never repeats it.
 - Every other page (Overview, tree roots, Money flow, Does it add up?, Sources, Search, errors) shows only its name, in the black block. No "Key Map", no roman numerals, no "Index".
 
 ### Page Reference
@@ -270,6 +274,8 @@ The atlas is a look, not a vocabulary. Visitors arrive cold with a question ("ho
 **The Metaphor Stays Visual Rule.** Page tabs, roundels, margin grids, casing and dot leaders are drawn, never named. Code, comments and this document may say "Key Map", "roundel" or "casing"; visible copy, `aria-label`s, `title`s and page titles may not.
 
 **The Define It Where It Appears Rule.** When an official term can't be avoided (General Fund, special funds, SFEU, encumbrances, Schedule 9), define it in one plain sentence on the same page, in a "Terms used on this page" inset or a hint.
+
+**The Say It Once Rule.** The independence disclaimer lives in the footer. A name or figure in the page header is not repeated by the section under it.
 
 ### Plain names
 

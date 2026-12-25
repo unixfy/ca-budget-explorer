@@ -10,5 +10,5 @@
 <svelte:head><title>{title} · California Budget Explorer</title></svelte:head>
 
 <PageTab label={tab} />
-<h1 class="mt-3 text-4xl font-bold tracking-tight text-balance md:text-5xl">{title}</h1>
+<h1 class="page-title">{title}</h1>
 <NoRevenueNote {ds} class="mt-3" />
