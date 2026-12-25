@@ -50,8 +50,8 @@ npm run preview
 
 Raw downloads are cached in `data-raw/` (gitignored); re-runs are offline. Amounts are in thousands of dollars.
 
-Fund filter note: the default view is DOF's headline "state funds" (General + special + bond;
-$351.7B in 2026-27). The "State + federal funds" choice adds federal funds ($538.9B). Neither is
+Fund filter note: the default view is "State + federal funds" ($538.9B in 2026-27). The "State
+funds" choice is DOF's headline figure (General + special + bond; $351.7B). Neither is
 DOF's "all funds" figure ($793.7B), which also counts reimbursements and nongovernmental cost
 funds; those double-count, so the explorer reports them separately and never adds them to totals.
 

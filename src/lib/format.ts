@@ -146,8 +146,8 @@ export const fundFilterLabel = (f: FundFilter): string =>
 
 /** Fund filter choices, in menu order (default first). */
 export const FUND_FILTER_OPTIONS: { v: FundFilter; label: string; hint: string }[] = [
-	{ v: 'state', label: 'State funds', hint: 'General Fund + special funds + bond funds' },
 	{ v: 'all', label: 'State + federal funds', hint: 'State funds plus federal funds' },
+	{ v: 'state', label: 'State funds', hint: 'General Fund + special funds + bond funds' },
 	{ v: 'general', label: 'General Fund', hint: 'The main state account, mostly taxes' },
 	{ v: 'special', label: 'Special funds', hint: 'State money set aside by law for a purpose' },
 	{ v: 'federal', label: 'Federal funds', hint: 'Money from the federal government' }

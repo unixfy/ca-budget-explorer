@@ -5,20 +5,20 @@ import type { Mode } from './viz/palette';
 type Theme = 'light' | 'dark' | 'system';
 const KEY = 'cabx:settings';
 /**
- * Version of the saved settings. Saves before v2 were written automatically on every visit,
- * so their fund value is not a choice the visitor made; v2 only keeps the fund once chosen.
+ * Version of the saved settings. Settings are saved on every visit, so a default looks like a
+ * choice: before v3 the default fund was 'state', and a saved 'state' may not have been chosen.
  */
-const VERSION = 2;
+const VERSION = 3;
 /** Oldest first: a compare year must come before the year shown. */
 const ORDER: YearKey[] = ['py', 'cy', 'by'];
 
 class Settings {
 	year = $state<YearKey>('by');
 	/**
-	 * Default: DOF's headline "state funds" (General + special + bond).
-	 * 'all' = state + federal spending funds. See FundFilter.
+	 * Default 'all' = state + federal spending funds, the same total the money flow and
+	 * department pages show. See FundFilter.
 	 */
-	fund = $state<FundFilter>('state');
+	fund = $state<FundFilter>('all');
 	theme = $state<Theme>('system');
 	/** OS-level prefers-color-scheme: dark */
 	#osDark = $state(false);
@@ -51,8 +51,8 @@ class Settings {
 		try {
 			const s = JSON.parse(localStorage.getItem(KEY) ?? '{}');
 			if (s.year) this.year = s.year;
-			// pre-v2 saves recorded the old 'all' default, not a choice: keep the new default
-			if (s.fund && s.v >= VERSION) this.fund = s.fund;
+			// a pre-v3 'state' was probably the old default: use the new one
+			if (s.fund && (s.v >= VERSION || s.fund !== 'state')) this.fund = s.fund;
 			if (s.theme) this.theme = s.theme;
 			if (s.compare) this.#compare = s.compare;
 		} catch {
