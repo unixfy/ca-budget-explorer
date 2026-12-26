@@ -500,7 +500,7 @@ const PAIN: CatalogPainPoint[] = [
 		id: 'may-gaps',
 		tag: 'coverage',
 		title: 'The May Revision is published differently',
-		body: 'For the May Revision, ebudget publishes department totals only (the statistics/revised endpoint). There are no May department detail PDFs (the explorer shows January’s detail plus one line for each department’s May change) and no May Summary Schedules — its General Fund summary is only in the Summary Charts images; the item-level changes are in DOF’s separate May letters on dof.ca.gov.',
+		body: 'For the May Revision, ebudget publishes department totals only (the statistics/revised endpoint). There are no May department detail PDFs and no May Summary Schedules — its General Fund summary is only in the Summary Charts images; the item-level changes are in DOF’s separate May letters on dof.ca.gov.',
 		example: `${EB}/${FY}/pdf/Revised/BudgetSummary/BS_SCH1.pdf answered 404 when checked (Nov 2026); so did the Revised department PDFs.`
 	},
 	{
