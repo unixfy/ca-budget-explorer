@@ -347,8 +347,8 @@ async function build(
 
 		// regression gate: no fewer passing reconciliation checks than the live version
 		const reconFile = path.join(out1, fy, pit, 'reconciliation.json');
-		// shortcut: a spending-only build (May Revision, no Summary Schedules) has no checks, so nothing
-		// stages it as "still uploading"; add a spending check against ebudget's statistics if that bites
+		// a spending-only build (May Revision, no Summary Schedules) has no checks here; expenditures.ts
+		// fails it when its total doesn't match ebudget's statistics
 		const recon = (
 			fs.existsSync(reconFile) ? JSON.parse(fs.readFileSync(reconFile, 'utf8')) : { checks: [] }
 		) as { checks: { status: string }[] };

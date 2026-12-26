@@ -278,12 +278,14 @@ function urlForRaw(rel: string, pit: PointInTime): string | null {
 	if (/(^|\/)getLink\.json$/.test(r)) return `${EB}/api/home/getLink`;
 	return null;
 }
+/** Publication the department detail comes from: the May Revision's is January's (expenditures.ts). */
+const DETAIL_PIT: PointInTime = PIT === 'may-revision' ? 'governors-budget' : PIT;
 let rawFiles = 0;
 let rawBytes = 0;
 const rawUnmatched: string[] = [];
 for (const p of PITS) {
 	const base = path.join(RAW, FY, p);
-	// the dataset's own publication: everything; earlier publications: only what the
+	// the dataset's own publication and the one its detail comes from: everything; earlier publications: only what the
 	// reconciliation ETL reads for this dataset (Introduction chapter, Schedule 1), not files a
 	// build of that other dataset left in a shared cache.
 	// shortcut: assumes the chapter file is Introduction.pdf (reconciliation.ts takes it from
@@ -293,7 +295,7 @@ for (const p of PITS) {
 	for (const file of walkFiles(base)) {
 		if (/\.(404|tmp)$/.test(file) || file.endsWith('exp-validation.json')) continue;
 		const rel = path.relative(base, file);
-		if (p !== PIT && !fromEarlier.test(rel.split(path.sep).join('/'))) continue;
+		if (p !== PIT && p !== DETAIL_PIT && !fromEarlier.test(rel.split(path.sep).join('/'))) continue;
 		const url = urlForRaw(rel, p);
 		const id = url ? nodeIdForUrl(url) : null;
 		if (!id) {
@@ -379,7 +381,7 @@ let agencyExample = '';
 /** web agency code -> PDF folder (org agency) codes of its departments */
 const webToFolders = new Map<string, Set<string>>();
 {
-	const dir = path.join(RAW, FY, PIT, 'api', 'org');
+	const dir = path.join(RAW, FY, DETAIL_PIT, 'api', 'org');
 	for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
 		const raw = readJson<unknown>(path.join(dir, f));
 		const o = (Array.isArray(raw) ? raw[0] : raw) as {
@@ -498,7 +500,7 @@ const PAIN: CatalogPainPoint[] = [
 		id: 'may-gaps',
 		tag: 'coverage',
 		title: 'The May Revision is published differently',
-		body: 'For the May Revision, ebudget publishes department totals only (the statistics/revised endpoint). There are no May department detail PDFs and no May Summary Schedules — its General Fund summary is only in the Summary Charts images; the item-level changes are in DOF’s separate May letters on dof.ca.gov.',
+		body: 'For the May Revision, ebudget publishes department totals only (the statistics/revised endpoint). There are no May department detail PDFs (the explorer shows January’s detail plus one line for each department’s May change) and no May Summary Schedules — its General Fund summary is only in the Summary Charts images; the item-level changes are in DOF’s separate May letters on dof.ca.gov.',
 		example: `${EB}/${FY}/pdf/Revised/BudgetSummary/BS_SCH1.pdf answered 404 when checked (Nov 2026); so did the Revised department PDFs.`
 	},
 	{
